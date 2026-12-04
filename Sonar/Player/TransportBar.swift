@@ -50,14 +50,49 @@ enum PlaybackStatusPresentation {
 struct TransportBar: View {
     @Environment(PlaybackService.self) private var playbackService
     @Environment(ToastCenter.self) private var toastCenter
+    @Environment(\.m3Scheme) private var scheme
     @Environment(\.sonarReduceMotion) private var reduceMotion
     @State private var dragValue: TimeInterval?
 
     private var displayedElapsed: TimeInterval { dragValue ?? playbackService.elapsed }
     private var isEnabled: Bool { playbackService.queue.current != nil }
+    private var accentColor: Color { scheme.primary }
+    private var inkColor: Color { Color(hex: "#F1EEE8") ?? .white }
+    private var muteColor: Color { Color(hex: "#9A968F") ?? .white.opacity(0.6) }
 
     var body: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 12) {
+            VStack(spacing: 6) {
+                PlayerProgressSlider(
+                    value: displayedElapsed,
+                    duration: playbackService.duration,
+                    onEditing: { dragValue = $0 },
+                    onCommit: commitSeek
+                )
+                .frame(height: 28)
+
+                HStack(alignment: .center) {
+                    timecode(displayedElapsed)
+                    Spacer()
+                    HStack(spacing: 8) {
+                        LowfreqBeatMeter(
+                            isPlaying: playbackService.state == .playing,
+                            accent: accentColor,
+                            reduceMotion: reduceMotion
+                        )
+                        Text(playbackService.preferredQuality.shortBadge)
+                            .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                            .tracking(0.6)
+                            .foregroundStyle(muteColor)
+                    }
+                    Spacer()
+                    Text("-" + format(max(0, playbackService.duration - displayedElapsed)))
+                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                        .monospacedDigit()
+                        .foregroundStyle(muteColor)
+                }
+            }
+
             HStack(spacing: 0) {
                 Button {
                     AppHaptics.light()
@@ -66,9 +101,9 @@ struct TransportBar: View {
                     toastCenter.show(mode.title)
                 } label: {
                     Image(systemName: "shuffle")
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(.white.opacity(playbackService.playbackMode == .shuffle ? 1 : 0.50))
-                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(playbackService.playbackMode == .shuffle ? accentColor : muteColor)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.bounce)
@@ -77,47 +112,38 @@ struct TransportBar: View {
                 .accessibilityAddTraits(playbackService.playbackMode == .shuffle ? .isSelected : [])
                 .accessibilityIdentifier("player-shuffle-button")
 
-                transportButton("backward.end.fill", size: 24, label: "上一首") {
+                outlineCircleButton("backward.end.fill", label: "上一首") {
                     Task { await playbackService.previous() }
                 }
+                .frame(maxWidth: .infinity)
 
                 Button(action: performPrimaryPlaybackAction) {
                     ZStack {
-                        Circle().fill(.ultraThinMaterial)
-                        Circle().fill(Color.white.opacity(0.18))
                         Circle()
-                            .strokeBorder(
-                                LinearGradient(
-                                    colors: [.white.opacity(0.40), .white.opacity(0.10)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 1
-                            )
-                            .shadow(color: .black.opacity(0.24), radius: 10, y: 4)
+                            .fill(accentColor)
                         if playbackService.state == .loading {
-                            ProgressView().tint(NCMDesignTokens.Player.primaryInk)
+                            ProgressView().tint(Color(hex: "#0E0E0E") ?? .black)
                         } else {
                             Image(systemName: playbackIcon)
-                                .font(.system(size: 26, weight: .bold))
+                                .font(.system(size: 22, weight: .bold))
+                                .foregroundStyle(Color(hex: "#0E0E0E") ?? .black)
                                 .offset(x: playbackIcon == "play.fill" ? 1.5 : 0)
                                 .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                         }
                     }
-                    .frame(width: 60, height: 60)
-                    .padding(3)
+                    .frame(width: 54, height: 54)
                     .contentShape(Circle())
                 }
                 .buttonStyle(.bounce(scale: 0.90, opacity: 0.90, haptic: false))
                 .frame(maxWidth: .infinity)
-                .foregroundStyle(isEnabled ? NCMDesignTokens.Player.primaryInk : NCMDesignTokens.Player.tertiaryInk)
                 .disabled(!isEnabled)
                 .accessibilityLabel(playbackControlLabel)
                 .accessibilityIdentifier("player-play-pause-button")
 
-                transportButton("forward.end.fill", size: 24, label: "下一首") {
+                outlineCircleButton("forward.end.fill", label: "下一首") {
                     Task { await playbackService.next() }
                 }
+                .frame(maxWidth: .infinity)
 
                 Button {
                     AppHaptics.light()
@@ -131,10 +157,10 @@ struct TransportBar: View {
                     toastCenter.show(mode.title)
                 } label: {
                     Image(systemName: repeatSymbol)
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(.white.opacity(playbackService.playbackMode == .shuffle ? 0.50 : 1))
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(playbackService.playbackMode == .shuffle ? muteColor : inkColor)
                         .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.bounce)
@@ -149,34 +175,39 @@ struct TransportBar: View {
                     }
                 }
             }
-            VStack(spacing: -8) {
-                PlayerProgressSlider(
-                    value: displayedElapsed,
-                    duration: playbackService.duration,
-                    onEditing: { dragValue = $0 },
-                    onCommit: commitSeek
-                )
-                .frame(height: 44)
-                HStack {
-                    timecode(displayedElapsed)
-                    Spacer()
-                    timecode(playbackService.duration)
-                }
-            }
-            .padding(.horizontal, 6)
 
             PlaybackStatusLine()
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 20)
         .padding(.vertical, 14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .background(Color(hex: "#0E0E0E") ?? .black, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(.white.opacity(0.14), lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(inkColor.opacity(0.08), lineWidth: 1)
                 .allowsHitTesting(false)
         }
-        .padding(.horizontal, 24)
+        .padding(.horizontal, 20)
         .onChange(of: playbackService.queue.current?.musicID) { _, _ in dragValue = nil }
+    }
+
+    private func outlineCircleButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button {
+            AppHaptics.light()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(isEnabled ? inkColor : muteColor.opacity(0.4))
+                .frame(width: 44, height: 44)
+                .background(
+                    Circle()
+                        .strokeBorder(inkColor.opacity(0.18), lineWidth: 1)
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.bounce(scale: 0.90, opacity: 0.85, haptic: false))
+        .disabled(!isEnabled)
+        .accessibilityLabel(label)
     }
 
     private var repeatSymbol: String {
@@ -352,12 +383,54 @@ private struct PlaybackStatusLine: View {
     }
 }
 
+private struct LowfreqBeatMeter: View {
+    let isPlaying: Bool
+    let accent: Color
+    let reduceMotion: Bool
+
+    private let baseHeights: [CGFloat] = [0.62, 1.0, 0.84, 0.70, 0.90, 0.58, 0.76, 0.50, 0.66]
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying || reduceMotion)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            let phase = (t * 112.0 / 60.0).truncatingRemainder(dividingBy: 1.0)
+            let env = exp(-phase * 5.5)
+            let off = exp(-((phase + 0.5).truncatingRemainder(dividingBy: 1.0)) * 7.0) * 0.35
+
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(0..<baseHeights.count, id: \.self) { index in
+                    let activeLevel = 0.28 + 0.72 * min(1.0, Double(baseHeights[index]) * env + (index > 4 ? off : off * 0.3))
+                    let level = (isPlaying && !reduceMotion) ? activeLevel : (0.20 + 0.65 * Double(baseHeights[index]))
+                    RoundedRectangle(cornerRadius: 0.75)
+                        .fill(accent)
+                        .frame(width: 2.2, height: max(2, 12 * level))
+                }
+            }
+            .frame(height: 12, alignment: .bottom)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+private extension Quality {
+    var shortBadge: String {
+        switch self {
+        case .master: "MASTER"
+        case .hiRes: "HI-RES"
+        case .lossless: "FLAC"
+        case .high: "320K"
+        case .standard: "128K"
+        }
+    }
+}
+
 private struct PlayerProgressSlider: View {
     let value: TimeInterval
     let duration: TimeInterval
     let onEditing: (TimeInterval) -> Void
     let onCommit: (TimeInterval) -> Void
 
+    @Environment(\.m3Scheme) private var scheme
     @State private var isDragging = false
 
     private var progress: CGFloat {
@@ -370,17 +443,16 @@ private struct PlayerProgressSlider: View {
             let width = max(proxy.size.width, 1)
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(NCMDesignTokens.Player.progressTrack)
-                    .frame(height: 3)
+                    .fill((Color(hex: "#F1EEE8") ?? .white).opacity(0.12))
+                    .frame(height: 2)
                 Capsule()
-                    .fill(NCMDesignTokens.Player.primaryInk)
-                    .frame(width: width * progress, height: 3)
+                    .fill(scheme.primary)
+                    .frame(width: width * progress, height: 2)
                 Circle()
-                    .fill(.white)
-                    .frame(width: 11, height: 11)
-                    .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
-                    .scaleEffect(isDragging ? 1.5 : 1)
-                    .offset(x: min(max(width * progress - 5.5, -0.5), width - 10.5))
+                    .fill(scheme.primary)
+                    .frame(width: isDragging ? 11 : 6, height: isDragging ? 11 : 6)
+                    .offset(x: min(max(width * progress - (isDragging ? 5.5 : 3), 0), width - (isDragging ? 11 : 6)))
+                    .animation(.easeOut(duration: 0.14), value: isDragging)
             }
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())

@@ -147,17 +147,16 @@ struct NCMMiniPlayer: View {
         .padding(.leading, 10)
         .padding(.trailing, 6)
         .frame(height: SpotlightLayout.miniPlayerHeight)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .background(scheme.surfaceContainerHigh.opacity(0.70), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(scheme.surfaceContainer, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(scheme.onSurface.opacity(0.08), lineWidth: 0.75)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(scheme.onSurface.opacity(0.08), lineWidth: 1)
                 .allowsHitTesting(false)
         }
         .overlay(alignment: .bottom) {
             GeometryReader { proxy in
                 Capsule()
-                    .fill(scheme.onSurface.opacity(0.50))
+                    .fill(scheme.primary)
                     .frame(width: proxy.size.width * MiniPlayerPresentation.progress(
                         elapsed: playbackService.elapsed,
                         duration: playbackService.duration
@@ -168,8 +167,8 @@ struct NCMMiniPlayer: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.24), radius: 16, y: 8)
         .simultaneousGesture(
             DragGesture(minimumDistance: 12)
                 .onEnded { value in

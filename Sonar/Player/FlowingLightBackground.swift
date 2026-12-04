@@ -1,39 +1,40 @@
 import SwiftUI
 
+/// LOWFREQ 深夜电台舞台底色：暖炭黑 `#161616` 基底，叠加极克制的封面强调色微光。
 struct FlowingLightBackground: View {
     let track: Track?
 
     @Environment(\.artworkService) private var artworkService
+    @Environment(SonarThemeState.self) private var themeState
     @Environment(UIPlaybackPreferences.self) private var preferences
     @Environment(\.sonarReduceMotion) private var reduceMotion
-    @State private var hue = NCMDesignTokens.Player.fallbackHue
+    @State private var accentHex = NCMDesignTokens.Palette.dark.accent
+
+    private var activeAccent: Color {
+        let hex = preferences.coverAccentEnabled ? accentHex : themeState.selectedPreset.hex
+        return Color(hex: hex) ?? Color(hex: NCMDesignTokens.Palette.dark.accent) ?? .orange
+    }
 
     var body: some View {
-        LinearGradient(
-            colors: [
-                Color(
-                    hue: hue / 360,
-                    saturation: preferences.coverAccentEnabled ? 0.48 : 0.18,
-                    brightness: 0.46
-                ),
-                Color(
-                    hue: hue / 360,
-                    saturation: preferences.coverAccentEnabled ? 0.40 : 0.14,
-                    brightness: 0.17
-                ),
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+        ZStack {
+            Color(hex: "#161616")
+            RadialGradient(
+                colors: [activeAccent.opacity(0.14), .clear],
+                center: UnitPoint(x: 0.5, y: 0.22),
+                startRadius: 20,
+                endRadius: 420
+            )
+        }
         .ignoresSafeArea()
         .animation(
             AppMotion.emphasized(duration: AppMotion.long, reduceMotion: reduceMotion),
-            value: hue
+            value: accentHex
         )
         .task(id: taskID) {
-            let resolved = await resolvedHue()
+            let resolved = await resolvedAccentHex()
             guard !Task.isCancelled else { return }
-            hue = resolved
+            accentHex = resolved
+            themeState.update(accentHex: resolved)
         }
         .accessibilityHidden(true)
     }
@@ -42,42 +43,14 @@ struct FlowingLightBackground: View {
         "\(track?.musicID ?? "none")-\(preferences.coverAccentEnabled)"
     }
 
-    private func resolvedHue() async -> Double {
+    private func resolvedAccentHex() async -> String {
         guard preferences.coverAccentEnabled,
               let track,
               let artworkService,
               let image = try? await artworkService.image(for: track),
-              let accentHex = ArtworkPalette.accentHex(from: image),
-              let rgb = Self.rgb(from: accentHex) else {
-            return NCMDesignTokens.Player.fallbackHue
+              let extracted = ArtworkPalette.accentHex(from: image) else {
+            return themeState.selectedPreset.hex
         }
-        return Self.hue(red: rgb.red, green: rgb.green, blue: rgb.blue)
-    }
-
-    private static func rgb(from hex: String) -> (red: CGFloat, green: CGFloat, blue: CGFloat)? {
-        guard let normalized = M3Scheme.normalizedHex(hex),
-              let value = UInt64(normalized.dropFirst(), radix: 16) else { return nil }
-        return (
-            CGFloat((value >> 16) & 0xFF) / 255,
-            CGFloat((value >> 8) & 0xFF) / 255,
-            CGFloat(value & 0xFF) / 255
-        )
-    }
-
-    private static func hue(red: CGFloat, green: CGFloat, blue: CGFloat) -> Double {
-        let maximum = max(red, green, blue)
-        let minimum = min(red, green, blue)
-        let delta = maximum - minimum
-        guard delta > 0.0001 else { return NCMDesignTokens.Player.fallbackHue }
-
-        let degrees: CGFloat
-        if maximum == red {
-            degrees = 60 * ((green - blue) / delta).truncatingRemainder(dividingBy: 6)
-        } else if maximum == green {
-            degrees = 60 * ((blue - red) / delta + 2)
-        } else {
-            degrees = 60 * ((red - green) / delta + 4)
-        }
-        return Double(degrees < 0 ? degrees + 360 : degrees)
+        return extracted
     }
 }

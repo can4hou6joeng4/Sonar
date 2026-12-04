@@ -70,25 +70,18 @@ struct AlbumFace: View {
         return PlayerArtwork(
             track: playbackService.queue.current,
             size: size,
-            cornerRadius: 12,
+            cornerRadius: 6,
             animatesChanges: true
         )
         .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.24), Color.white.opacity(0.06)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 0.75
-                )
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .strokeBorder(Color(hex: "#F1EEE8")?.opacity(0.12) ?? .white.opacity(0.12), lineWidth: 0.75)
         }
-        .scaleEffect((paused ? 0.98 : 1) * expansionScale)
+        .scaleEffect((paused ? 0.975 : 1) * expansionScale)
         .shadow(
-            color: .black.opacity(0.24),
-            radius: 22,
-            y: 12
+            color: .black.opacity(0.45),
+            radius: 26,
+            y: 14
         )
         .animation(
             AppMotion.standardSpring(reduceMotion: reduceMotion),

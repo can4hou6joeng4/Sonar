@@ -604,41 +604,60 @@ private struct PlayerTopBar: View {
     let onToggleCollection: () -> Void
 
     @Environment(PlaybackService.self) private var playbackService
+    @Environment(\.m3Scheme) private var scheme
     @Environment(\.sonarReduceMotion) private var reduceMotion
 
+    private var inkColor: Color { Color(hex: "#F1EEE8") ?? .white }
+    private var muteColor: Color { Color(hex: "#9A968F") ?? .white.opacity(0.6) }
+
     var body: some View {
-        HStack(spacing: 0) {
+        HStack(alignment: .center, spacing: 12) {
             Button(action: onClose) {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 20, weight: .medium))
-                    .frame(width: 44, height: 44)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(inkColor)
+                    .frame(width: 38, height: 38)
+                    .background(Circle().strokeBorder(inkColor.opacity(0.16), lineWidth: 1))
             }
-            .buttonStyle(.circleIcon(diameter: 38))
+            .buttonStyle(.bounce(scale: 0.90, opacity: 0.85, haptic: false))
             .accessibilityLabel("收起播放页")
             .accessibilityHint("返回当前页面")
             .accessibilityIdentifier("player-close-button")
 
-            VStack(spacing: 1) {
-                Text(selectedSurface == .artwork ? "正在播放" : selectedSurface.title)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.white.opacity(0.74))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("SONAR")
+                    .font(.system(size: 14, weight: .bold))
+                    .tracking(-0.3)
+                    .foregroundStyle(inkColor)
+                HStack(spacing: 4) {
+                    Text(playbackService.state == .playing ? "ON AIR" : "STANDBY")
+                        .foregroundStyle(scheme.primary)
+                    Text("·")
+                        .foregroundStyle(muteColor)
+                    Text(selectedSurface == .artwork ? "NOW PLAYING" : selectedSurface.title.uppercased())
+                        .foregroundStyle(muteColor)
+                }
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .tracking(0.6)
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
 
             Button(action: onToggleCollection) {
                 Image(systemName: isCollected ? "heart.fill" : "heart")
-                    .font(.system(size: 20, weight: .regular))
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(isCollected ? scheme.primary : inkColor)
                     .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                    .frame(width: 44, height: 44)
+                    .frame(width: 38, height: 38)
+                    .background(Circle().strokeBorder(inkColor.opacity(0.16), lineWidth: 1))
             }
-            .buttonStyle(.circleIcon(diameter: 38))
+            .buttonStyle(.bounce(scale: 0.90, opacity: 0.85, haptic: false))
             .disabled(playbackService.queue.current == nil)
             .accessibilityLabel(isCollected ? "取消收藏" : "收藏歌曲")
             .accessibilityIdentifier("player-favorite-button")
         }
-        .padding(.horizontal, 16)
-        .frame(height: 48)
+        .padding(.horizontal, 20)
+        .frame(height: 52)
     }
 }
 
@@ -646,33 +665,58 @@ private struct PlayerMetadata: View {
     let compact: Bool
 
     @Environment(PlaybackService.self) private var playbackService
+    @Environment(\.sonarReduceMotion) private var reduceMotion
+
+    private var inkColor: Color { Color(hex: "#F1EEE8") ?? .white }
+    private var muteColor: Color { Color(hex: "#9A968F") ?? .white.opacity(0.6) }
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             if compact {
                 PlayerArtwork(
                     track: playbackService.queue.current,
-                    size: 48,
+                    size: 46,
                     cornerRadius: 6
                 )
                 .accessibilityHidden(true)
             }
 
-            VStack(alignment: compact ? .leading : .center, spacing: compact ? 4 : 7) {
+            VStack(alignment: .leading, spacing: compact ? 3 : 5) {
                 Text(playbackService.queue.current?.title ?? "暂无播放")
-                    .font(compact ? .headline : .title2.weight(.bold))
-                    .multilineTextAlignment(compact ? .leading : .center)
-                    .lineLimit(compact ? 1 : 2)
-                Text(playbackService.queue.current?.artist ?? "选择歌曲开始播放")
-                    .font(.subheadline)
-                    .foregroundStyle(NCMDesignTokens.Player.secondaryInk)
+                    .font(.system(size: compact ? 16 : 24, weight: .semibold))
+                    .tracking(compact ? -0.2 : -0.6)
+                    .foregroundStyle(inkColor)
                     .lineLimit(1)
+                    .id(playbackService.queue.current?.musicID ?? "empty-title")
+                    .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+                    .clipped()
+
+                Text(playbackService.queue.current?.artist ?? "选择歌曲开始播放")
+                    .font(.system(size: compact ? 13 : 15, weight: .regular))
+                    .foregroundStyle(inkColor.opacity(0.84))
+                    .lineLimit(1)
+
+                if !compact {
+                    Text(metaLine)
+                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                        .tracking(0.4)
+                        .foregroundStyle(muteColor)
+                        .lineLimit(1)
+                }
             }
-            .frame(maxWidth: .infinity, alignment: compact ? .leading : .center)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .animation(AppMotion.emphasized(duration: 0.42, reduceMotion: reduceMotion), value: playbackService.queue.current?.musicID)
         }
-        .padding(.horizontal, NCMDesignTokens.Layout.horizontalPadding)
+        .padding(.horizontal, 24)
         .padding(.top, 8)
-        .padding(.bottom, compact ? 8 : 26)
-        .frame(minHeight: compact ? 60 : 88)
+        .padding(.bottom, compact ? 8 : 16)
+        .frame(minHeight: compact ? 58 : 84)
+    }
+
+    private var metaLine: String {
+        guard let track = playbackService.queue.current else { return "SONAR · READY" }
+        let album = track.album.isEmpty ? "SINGLE" : track.album
+        let source = track.source == .local ? "LOCAL" : "ONLINE"
+        return "\(album) · \(source)"
     }
 }
