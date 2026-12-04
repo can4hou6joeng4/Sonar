@@ -132,7 +132,13 @@ private struct ThemedRootView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let scheme = M3Scheme.spotlight(dark: themeState.appearanceMode.resolved(using: systemColorScheme) == .dark)
+        let resolvedAccentHex = uiPreferences.coverAccentEnabled
+            ? themeState.resolvedSeedHex
+            : themeState.selectedPreset.hex
+        let scheme = M3Scheme.spotlight(
+            dark: themeState.appearanceMode.resolved(using: systemColorScheme) == .dark,
+            accentHex: resolvedAccentHex
+        )
         let shouldReduceMotion = reduceMotion || !uiPreferences.motionEnabled
 
         RootView(sourceRuntime: sourceRuntime)

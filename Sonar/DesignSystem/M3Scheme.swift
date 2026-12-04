@@ -11,14 +11,14 @@ enum NCMDesignTokens {
         let accent: String
 
         static let light = Palette(
-            background: "#F5F7FB", card: "#FFFFFF", ink: "#0C0C23",
-            secondaryInk: "#838190", tertiaryInk: "#B6B6C0",
-            divider: "#E8E8EE", accent: "#FF3738"
+            background: "#EDE7DC", card: "#F7F4EE", ink: "#181715",
+            secondaryInk: "#6D6962", tertiaryInk: "#9E9990",
+            divider: "#DDD6C9", accent: "#C86D3B"
         )
         static let dark = Palette(
-            background: "#0D0D11", card: "#1B1B1F", ink: "#F3F3F3",
-            secondaryInk: "#858587", tertiaryInk: "#55555E",
-            divider: "#232327", accent: "#FF3A39"
+            background: "#161616", card: "#0E0E0E", ink: "#F1EEE8",
+            secondaryInk: "#9A968F", tertiaryInk: "#6E6A64",
+            divider: "#262523", accent: "#E8A77A"
         )
     }
 
@@ -156,20 +156,21 @@ struct M3Scheme {
     var appInputFill: Color { color(hex.appInputFill) }
     var capsuleBackground: Color { color(hex.capsuleBackground) }
 
-    static func tonalSpot(seedHex _: String, dark: Bool) -> M3Scheme {
+    static func tonalSpot(seedHex: String, dark: Bool) -> M3Scheme {
         let palette = dark ? NCMDesignTokens.Palette.dark : .light
-        let primaryContainer = dark ? "#5A1F20" : "#FFE3E3"
-        let elevatedCard = dark ? "#202025" : "#F0F1F5"
+        let accent = normalizedHex(seedHex) ?? palette.accent
+        let primaryContainer = mixHex(top: accent, bottom: palette.card, alpha: dark ? 0.22 : 0.16)
+        let elevatedCard = dark ? "#1C1B1A" : "#EFEAE0"
         let values = HexValues(
-            primary: palette.accent,
-            onPrimary: "#FFFFFF",
+            primary: accent,
+            onPrimary: dark ? "#0E0E0E" : "#FFFFFF",
             primaryContainer: primaryContainer,
-            onPrimaryContainer: dark ? "#FFFFFF" : palette.ink,
-            secondary: palette.accent,
+            onPrimaryContainer: palette.ink,
+            secondary: accent,
             secondaryContainer: primaryContainer,
-            onSecondaryContainer: dark ? "#FFFFFF" : palette.ink,
+            onSecondaryContainer: palette.ink,
             tertiaryContainer: primaryContainer,
-            onTertiaryContainer: dark ? "#FFFFFF" : palette.ink,
+            onTertiaryContainer: palette.ink,
             surface: palette.background,
             surfaceContainerLowest: palette.background,
             surfaceContainerLow: palette.card,
@@ -180,13 +181,13 @@ struct M3Scheme {
             onSurfaceVariant: palette.secondaryInk,
             outline: palette.tertiaryInk,
             outlineVariant: palette.divider,
-            error: palette.accent,
+            error: "#E4502F",
             onError: "#FFFFFF",
             appSurface: palette.background,
             appInputFill: palette.card,
             capsuleBackground: palette.card
         )
-        return M3Scheme(seedHex: palette.accent, isDark: dark, hex: values)
+        return M3Scheme(seedHex: accent, isDark: dark, hex: values)
     }
 
     static func normalizedHex(_ value: String) -> String? {

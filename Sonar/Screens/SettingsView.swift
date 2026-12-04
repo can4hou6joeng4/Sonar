@@ -60,12 +60,51 @@ struct SettingsView: View {
                         settingRow(
                             icon: "photo.on.rectangle.angled",
                             title: "播放页封面取色",
-                            subtitle: "用当前封面生成播放器背景"
+                            subtitle: "用当前封面动态更新强调色"
                         ) {
                             Toggle("播放页封面取色", isOn: $preferences.coverAccentEnabled)
                                 .labelsHidden()
                                 .accessibilityIdentifier("settings-cover-accent-toggle")
                         }
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack {
+                                Text("主题强调色")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundStyle(scheme.onSurface)
+                                Spacer()
+                                Text(themeState.selectedPreset.name)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(scheme.onSurfaceVariant)
+                            }
+
+                            HStack(spacing: 12) {
+                                ForEach(ThemeSeedPreset.featured) { preset in
+                                    let isSelected = themeState.selectedPreset == preset && !preferences.coverAccentEnabled
+                                    let swatchColor = Color(hex: preset.hex) ?? scheme.primary
+                                    Button {
+                                        AppHaptics.light()
+                                        preferences.coverAccentEnabled = false
+                                        themeState.usePreset(preset)
+                                    } label: {
+                                        Circle()
+                                            .fill(swatchColor)
+                                            .frame(width: 28, height: 28)
+                                            .overlay {
+                                                if isSelected {
+                                                    Circle()
+                                                        .strokeBorder(scheme.onSurface, lineWidth: 2)
+                                                        .padding(-4)
+                                                }
+                                            }
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("强调色 \(preset.name)")
+                                }
+                                Spacer(minLength: 0)
+                            }
+                        }
+                        .padding(.vertical, 4)
                     }
                     .padding(.horizontal, NCMDesignTokens.Layout.horizontalPadding)
 
@@ -309,25 +348,40 @@ struct SettingsView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 0) {
-            Button(action: onClose) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(scheme.onSurface)
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("关闭设置")
-            .accessibilityHint("返回当前页面")
-            .accessibilityIdentifier("settings-drawer-close")
-            Text("设置")
-                .font(.system(size: 22, weight: .bold))
-                .foregroundStyle(scheme.onSurface)
+        VStack(spacing: 0) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("SONAR")
+                        .font(.system(size: 16, weight: .bold))
+                        .tracking(-0.3)
+                        .foregroundStyle(scheme.onSurface)
+                    Text("SYSTEM · PREFERENCES")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .tracking(0.8)
+                        .foregroundStyle(scheme.primary)
+                }
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Color.clear.frame(width: 44, height: 44)
+
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(scheme.onSurface)
+                        .frame(width: 34, height: 34)
+                        .background(Circle().strokeBorder(scheme.onSurface.opacity(0.16), lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("关闭设置")
+                .accessibilityHint("返回当前页面")
+                .accessibilityIdentifier("settings-drawer-close")
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 14)
+
+            Rectangle()
+                .fill(scheme.onSurface.opacity(0.08))
+                .frame(height: 1)
         }
-        .padding(.horizontal, 4)
-        .padding(.top, 6)
     }
 
     private func saveCookie() {
@@ -359,13 +413,19 @@ struct SettingsView: View {
     }
 
     private func sectionTitle(_ title: String) -> some View {
-        Text(title)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(scheme.onSurfaceVariant)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, NCMDesignTokens.Layout.horizontalPadding)
-            .padding(.top, 22)
-            .padding(.bottom, 10)
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .tracking(0.8)
+                .foregroundStyle(scheme.onSurfaceVariant)
+            Rectangle()
+                .fill(scheme.onSurface.opacity(0.08))
+                .frame(height: 1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, NCMDesignTokens.Layout.horizontalPadding)
+        .padding(.top, 22)
+        .padding(.bottom, 10)
     }
 
     private func settingRow<Trailing: View>(
@@ -376,28 +436,32 @@ struct SettingsView: View {
     ) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.system(size: 18, weight: .medium))
+                .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(scheme.primary)
-                .frame(width: 30)
+                .frame(width: 28, height: 28)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(scheme.primaryContainer.opacity(0.55))
+                )
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 16))
+                    .font(.system(size: 14.5, weight: .medium))
                     .foregroundStyle(scheme.onSurface)
                 Text(subtitle)
-                    .font(.system(size: 12))
+                    .font(.system(size: 11.5))
                     .foregroundStyle(scheme.onSurfaceVariant)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             trailing()
         }
-        .frame(minHeight: 58)
+        .frame(minHeight: 56)
         // 整行可点：否则命中区域只覆盖文字，行内空白（尤其元素 frame 中心）点击会落空。
         .contentShape(Rectangle())
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(scheme.outlineVariant)
+                .fill(scheme.outlineVariant.opacity(0.7))
                 .frame(height: 0.5)
-                .padding(.leading, 42)
+                .padding(.leading, 40)
         }
     }
 }

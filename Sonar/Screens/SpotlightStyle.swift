@@ -2,24 +2,25 @@ import SwiftData
 import SwiftUI
 import UIKit
 
-// iOS presentation palette. Shared playback, data, and Mac appearance remain independent.
+// iOS presentation palette — LOWFREQ editorial dark / warm paper light with selectable accent.
 extension M3Scheme {
-    static func spotlight(dark: Bool) -> M3Scheme {
-        let surface = dark ? "#242529" : "#F4F1EC"
-        let card = dark ? "#303136" : "#FFFFFF"
-        let ink = dark ? "#F8F6F2" : "#292725"
-        let muted = dark ? "#B9B8BE" : "#73706E"
-        let accent = dark ? "#F1E9DF" : "#51443B"
-        let container = dark ? "#454044" : "#E6DCD1"
+    static func spotlight(dark: Bool, accentHex: String? = nil) -> M3Scheme {
+        let surface = dark ? "#161616" : "#EDE7DC"
+        let card = dark ? "#0E0E0E" : "#F7F4EE"
+        let elevated = dark ? "#1C1B1A" : "#EFEAE0"
+        let ink = dark ? "#F1EEE8" : "#181715"
+        let muted = dark ? "#9A968F" : "#6D6962"
+        let accent = normalizedHex(accentHex ?? "") ?? (dark ? "#E8A77A" : "#C86D3B")
+        let container = mixHex(top: accent, bottom: card, alpha: dark ? 0.22 : 0.16)
         return M3Scheme(seedHex: accent, isDark: dark, hex: HexValues(
-            primary: accent, onPrimary: dark ? "#292725" : "#FFFFFF",
+            primary: accent, onPrimary: dark ? "#0E0E0E" : "#FFFFFF",
             primaryContainer: container, onPrimaryContainer: ink,
             secondary: accent, secondaryContainer: container, onSecondaryContainer: ink,
             tertiaryContainer: container, onTertiaryContainer: ink,
             surface: surface, surfaceContainerLowest: surface, surfaceContainerLow: card,
-            surfaceContainer: card, surfaceContainerHigh: card, surfaceContainerHighest: card,
-            onSurface: ink, onSurfaceVariant: muted, outline: dark ? "#77767C" : "#9B9793",
-            outlineVariant: dark ? "#3A3B40" : "#E0DCD7", error: "#ED8B82", onError: "#FFFFFF",
+            surfaceContainer: card, surfaceContainerHigh: elevated, surfaceContainerHighest: elevated,
+            onSurface: ink, onSurfaceVariant: muted, outline: dark ? "#6E6A64" : "#9E9990",
+            outlineVariant: dark ? "#262523" : "#DDD6C9", error: "#E4502F", onError: "#FFFFFF",
             appSurface: surface, appInputFill: card, capsuleBackground: card
         ))
     }
@@ -104,11 +105,16 @@ struct SonarWelcomeView: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.57, green: 0.19, blue: 0.17), Color(red: 0.14, green: 0.07, blue: 0.11)], startPoint: .top, endPoint: .bottom)
+            Color(hex: "#161616")
                 .ignoresSafeArea()
                 .overlay {
-                    RadialGradient(colors: [Color.red.opacity(0.18), .clear], center: UnitPoint(x: 0.5, y: 0.4), startRadius: 0, endRadius: 360)
-                        .ignoresSafeArea()
+                    RadialGradient(
+                        colors: [(Color(hex: "#E8A77A") ?? .orange).opacity(0.16), .clear],
+                        center: UnitPoint(x: 0.5, y: 0.38),
+                        startRadius: 0,
+                        endRadius: 340
+                    )
+                    .ignoresSafeArea()
                 }
             VStack(spacing: 32) {
                 ZStack {

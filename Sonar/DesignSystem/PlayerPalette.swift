@@ -17,10 +17,10 @@ struct PlayerPalette {
 
     init(scheme: M3Scheme) {
         hex = HexValues(
-            surface: scheme.isDark ? "#3D392F" : "#575142",
-            ink: "#FFFFFF",
-            muted: "#B8B5AE",
-            queueBackground: scheme.isDark ? "#24221D" : "#37342C"
+            surface: "#0E0E0E",
+            ink: "#F1EEE8",
+            muted: "#9A968F",
+            queueBackground: "#161616"
         )
     }
 }

@@ -45,33 +45,36 @@ enum ThemeSeedPreset: String, CaseIterable, Identifiable, Sendable {
     var id: Self { self }
     var name: String {
         switch self {
-        case .blue: "蓝色"
-        case .purple: "紫色"
-        case .green: "绿色"
-        case .orange: "橙色"
-        case .pink: "粉色"
-        case .teal: "青绿色"
-        case .red: "红色"
-        case .indigo: "靛蓝"
-        case .amber: "琥珀"
-        case .cyan: "青色"
+        case .orange: "晨光琥珀"
+        case .amber: "钠灯金"
+        case .pink: "夜班粉"
+        case .green: "湿沥青青"
+        case .red: "运河番茄"
+        case .blue: "冷调信号"
+        case .purple: "午夜紫"
+        case .teal: "深水青"
+        case .indigo: "电台靛"
+        case .cyan: "雾蓝"
         }
     }
 
     var hex: String {
         switch self {
-        case .blue: "#2196F3"
-        case .purple: "#9C27B0"
-        case .green: "#4CAF50"
-        case .orange: "#FF9800"
-        case .pink: "#E91E63"
-        case .teal: "#009688"
-        case .red: "#F44336"
-        case .indigo: "#3F51B5"
-        case .amber: "#FFC107"
-        case .cyan: "#00BCD4"
+        case .orange: "#E8A77A"
+        case .amber: "#D9A021"
+        case .pink: "#EE9AAB"
+        case .green: "#B9C94A"
+        case .red: "#E4502F"
+        case .blue: "#6FA8DC"
+        case .purple: "#B892FF"
+        case .teal: "#5FB4A2"
+        case .indigo: "#8A95E6"
+        case .cyan: "#6EC4D8"
         }
     }
+
+    /// LOWFREQ 精选配色（用于设置页快速切换）。
+    static let featured: [ThemeSeedPreset] = [.orange, .amber, .pink, .green, .red, .blue]
 }
 
 enum ThemeSeedSource: String, CaseIterable, Identifiable, Sendable {
@@ -109,26 +112,26 @@ final class SonarThemeState {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         appearanceMode = defaults.string(forKey: Self.appearanceKey)
-            .flatMap(AppearanceMode.init(rawValue:)) ?? .system
+            .flatMap(AppearanceMode.init(rawValue:)) ?? .dark
         seedSource = defaults.string(forKey: Self.seedSourceKey)
             .flatMap(ThemeSeedSource.init(rawValue:)) ?? .artwork
         selectedPreset = defaults.string(forKey: Self.seedPresetKey)
-            .flatMap(ThemeSeedPreset.init(rawValue:)) ?? .blue
+            .flatMap(ThemeSeedPreset.init(rawValue:)) ?? .orange
     }
 
     var resolvedSeedHex: String {
         switch seedSource {
         case .artwork:
-            artworkSeedHex ?? Self.fallbackHex
+            artworkSeedHex ?? selectedPreset.hex
         case .preset:
             selectedPreset.hex
         case .fallback:
-            Self.fallbackHex
+            NCMDesignTokens.Palette.dark.accent
         }
     }
 
     var accent: Color {
-        Color(hex: NCMDesignTokens.Palette.light.accent) ?? .red
+        Color(hex: resolvedSeedHex) ?? Color(hex: NCMDesignTokens.Palette.dark.accent) ?? .orange
     }
 
     var ambient: [Color] {
@@ -137,7 +140,7 @@ final class SonarThemeState {
 
     func scheme(for systemColorScheme: ColorScheme) -> M3Scheme {
         let resolved = appearanceMode.resolved(using: systemColorScheme)
-        return .tonalSpot(seedHex: Self.fallbackHex, dark: resolved == .dark)
+        return .spotlight(dark: resolved == .dark, accentHex: resolvedSeedHex)
     }
 
     func update(accentHex: String?) {
