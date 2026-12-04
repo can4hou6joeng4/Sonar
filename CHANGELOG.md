@@ -2,6 +2,9 @@
 
 ## 未发布
 
+- iOS 视觉与交互全面重构为 LOWFREQ 编辑部暗色体系（暖炭黑 `#161616` / `#0E0E0E`、暖米白文字 `#F1EEE8`），默认深色外观，设置页新增 6 套精选主题强调色并支持与封面动态取色切换。
+- iOS 首页重构为一体化舞台布局：融合顶栏（设置、`SONAR / ON AIR` 状态与 `SEARCH` 入口）、`6pt` 封套舞台、Now Playing 播控、`2pt` 进度条 + 9 柱节拍律动条与内嵌 3 行 Up Next 队列；底部改为居中悬浮液态玻璃导航胶囊（`ON AIR / LIBRARY`）。
+- 统一全屏播放页、迷你播放条、资料库、搜索弹层与右滑设置抽屉的视觉语言；补齐资料库左边缘右滑手势与导航根背景，修复非首页右滑时的局部黑屏问题。
 - 新增 Android 客户端（`android/`，Kotlin + Jetpack Compose + Media3，Android 8.0+）：首页、搜索、资料库、全屏播放页、同步歌词、待播队列、定时关闭、音质选择、本地导入与 Wi-Fi 自动缓存。
 - Android 端沿用网易云直连优先、ChKSz 兜底的音质回退顺序，支持与 iOS 相同的 `sonar.personal-playlist` v1 歌单备份；凭据使用 Android Keystore 加密保存，也可通过构建环境变量注入，仓库不包含个人凭据。
 - Android 发布构建支持本地 `keystore.properties` 签名、R8 混淆与 AAB 打包；测试源码、签名文件与生成产物不纳入版本控制，构建说明见 `android/README.md`。

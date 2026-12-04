@@ -53,9 +53,9 @@ curl -fsSL https://sonar.bobochang.cn/install.sh | sh   # 下载 → 校验 SHA-
   <a href="assets/previews/ios-main.png"><img src="assets/previews/ios-main.png" width="900" alt="iOS 封面大图主页、播放页与资料库实图" /></a>
 </p>
 
-当前 iOS 源码使用封面大图主页、「首页 / 资料库」两个导航入口与悬浮播放条。播放、收起和收藏等控件恢复圆形玻璃按钮及原有按压反馈，主页保留两枚填充操作按钮。启动动画按封面显现、黑胶滑出、品牌出现与黑胶回收分段推进；播放页自底部整体展开，换歌时封面淡入并过渡背景颜色。播放页保留歌词、队列和音质选择；搜索仍在原页遮罩中展开，不显示音源筛选控件。
+当前 iOS 源码已重构为一体化深色编辑部视觉（暖炭黑画布 `#161616` / `#0E0E0E` 与可选强调色）：首页直接呈现 `SONAR / ON AIR` 顶栏、`6pt` 封套舞台、Now Playing 播控、极细进度条 + 9 柱节拍律动条与内嵌 3 行 Up Next 队列；底部采用居中悬浮液态玻璃胶囊导航（`ON AIR / LIBRARY`）；资料库、搜索弹层、右滑设置抽屉与全屏播放页均已统一视觉语言，设置页支持 6 套精选强调色与封面动态取色切换。
 
-截图为此前使用 iPhone 17 Pro 模拟器拍摄的界面，未覆盖最新导航与输入法调整。当前仅启用网易云音源，其他音源隐藏并停止调用；旧收藏保留并标记为「不可用」。最新 iOS 预览包包含这些源码调整，下载与安装方式见下文。
+下方截图为此前使用 iPhone 17 Pro 模拟器拍摄的旧版界面预览，尚未替换为最新 LOWFREQ 一体化界面截图。当前仅启用网易云音源，其他音源隐藏并停止调用；旧收藏保留并标记为「不可用」。最新 iOS 预览包包含这些源码调整，下载与安装方式见下文。
 
 <p align="center">
   <a href="assets/previews/ios-details.png"><img src="assets/previews/ios-details.png" width="900" alt="iOS 黑胶启动动画、同步歌词与浅色主页实图" /></a>
@@ -74,7 +74,7 @@ curl -fsSL https://sonar.bobochang.cn/install.sh | sh   # 下载 → 校验 SHA-
 ## 功能
 
 - **本地音乐播放**：支持导入本地音频文件或文件夹（MP3、FLAC、M4A、WAV 等），自动读取 ID3 元数据、艺术家、专辑与内嵌封面，自动匹配同目录下的同名 .lrc 同步歌词。无需任何第三方凭据与网络即可离线畅享原生播放体验。
-- **iOS 聆听界面**：分段黑胶启动动画、封面大图主页、圆形玻璃播控与原有按压反馈；播放页整体展开，换歌时封面与背景平滑过渡。
+- **iOS 聆听界面**：一体化深色编辑部首页（`6pt` 封套舞台、9 柱节拍律动条与内嵌 Up Next 队列）、居中悬浮液态玻璃导航胶囊、右滑设置抽屉与全屏播放页；支持 6 套精选强调色与封面动态取色切换。
 - **音乐搜索**：一个搜索框查询网易云结果，保留原页面遮罩交互；QQ、酷狗等其他音源暂时隐藏并停用，已有收藏仍保留。
 - **iOS 输入法兼容**：搜索框自动处理首次键盘显示后的重新聚焦，无需在设置中手动开启；组合输入期间不触发自动搜索。第三方输入法需先在系统键盘设置中启用。
 - **iOS 桌面小组件**：中号「正在播放」小组件支持切换随机播放，按钮状态与 App 播放模式同步。
@@ -93,7 +93,7 @@ Sonar 没有开屏广告或内置社交页面。本地音乐完全离线读取�
 
 Sonar is a native music player for **iOS 17+, macOS 14+, and Android 8.0+**. It supports offline local music playback (MP3, FLAC, M4A, WAV) with automatic ID3 metadata and synchronized LRC lyrics, as well as online querying through NetEase via ChKSz. QQ Music, Kugou, and other sources are temporarily hidden and disabled. Existing favorites and backups are preserved; tracks from disabled sources are marked unavailable and excluded from playback. It provides local playlists, JSON backup, synchronized lyrics, and playback queues. The Mac app combines a menu bar library with a notch player; displays without a notch use a top capsule. Both surfaces share playback and library state. The Android client is a separate native Kotlin/Compose implementation built around Media3, with its own library database and a backup format compatible with iOS.
 
-The current iOS source features an artwork-led home, icon navigation, a floating mini-player, and a cover-tinted player with a glass control card. Circular glass controls and their original press feedback have been restored. The welcome sequence stages the cover, vinyl, and branding before entering the home; the full player slides up from the bottom, and track changes crossfade artwork and transition the background color. Lyrics, queue management, quality selection, and the in-place search overlay remain accessible. Search automatically refocuses once after the keyboard first appears, with no compatibility setting required, and protects marked-text composition from automatic searches. Third-party keyboards must be enabled in iOS Settings. The medium iOS Now Playing widget includes a shuffle button synchronized with the app. The screenshots were captured on the iPhone 17 Pro Simulator before the latest navigation and keyboard changes. These changes are included in the build 27 iOS preview IPA.
+The current iOS source uses a unified editorial dark interface (`#161616` / `#0E0E0E`) with six selectable accent presets plus dynamic cover accent extraction. The home stage brings together the `SONAR / ON AIR` header, `6pt` sleeve artwork, Now Playing controls, a 2pt scrubber with a 9-bar beat meter, and an inline Up Next queue above a centered floating Liquid Glass navigation capsule (`ON AIR / LIBRARY`). The library, search overlay, swipe-in settings drawer, and full-screen player share the same visual language, while lyrics, queue management, quality selection, and IME-safe search remain accessible. The medium iOS Now Playing widget includes a shuffle button synchronized with the app. The screenshots below were captured on the iPhone 17 Pro Simulator prior to the latest editorial UI redesign.
 
 Public NetEase playlists can be imported from a share link or playlist ID, with a preview and deduplication before merging into the personal library. The native NetEase client provides artist and album browsing, lyrics, and direct playback; ChKSz provides song search and fallback services. Playback starts at master quality and falls back through Hi-Res, lossless, 320K, and 128K for the same song. The repository no longer ships any JavaScript/LX source scripts.
 
