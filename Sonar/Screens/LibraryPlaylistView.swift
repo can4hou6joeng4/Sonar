@@ -23,7 +23,7 @@ struct LibraryPlaylistView: View {
             } else {
                 ProgressView("正在准备歌单…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(scheme.appSurface.ignoresSafeArea())
+                    .background(scheme.surfaceContainer.ignoresSafeArea())
             }
         }
     }

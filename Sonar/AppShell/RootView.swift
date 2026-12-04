@@ -165,6 +165,7 @@ struct RootView: View {
     @Environment(\.m3Scheme) private var scheme
     @Environment(\.sonarReduceMotion) private var reduceMotion
 
+    @Namespace private var navNamespace
     @State private var pullController = PlayerPullController()
     @State private var playerSurface: PlayerSurface = .artwork
     @State private var homeTab: HomeTab = .home
@@ -251,7 +252,7 @@ struct RootView: View {
                 .zIndex(NCMDesignTokens.Layer.player)
 
                 VStack(spacing: SpotlightLayout.chromeSpacing) {
-                    if hasCurrentTrack {
+                    if hasCurrentTrack && homeTab != .home {
                         NCMMiniPlayer(
                             safeAreaBottom: 0,
                             onOpenPlayer: {
@@ -272,13 +273,7 @@ struct RootView: View {
                     bottomNavigation
                 }
                 .padding(.horizontal, 18)
-                .padding(.bottom, SpotlightLayout.bottomPadding)
-                .background(alignment: .bottom) {
-                    LinearGradient(colors: [scheme.appSurface.opacity(0), scheme.appSurface, scheme.appSurface], startPoint: .top, endPoint: .bottom)
-                        .padding(.top, -20)
-                        .ignoresSafeArea(edges: .bottom)
-                        .allowsHitTesting(false)
-                }
+                .padding(.bottom, SpotlightLayout.bottomPadding + 4)
                 .opacity(pullController.toolbarReveal)
                 .animation(AppMotion.emphasized(duration: AppMotion.medium, reduceMotion: reduceMotion), value: hasCurrentTrack)
                 .allowsHitTesting(!introIsVisible && pullController.pull == 0 && drawerProgress == 0 && !searchOverlayIsVisible)
@@ -383,8 +378,15 @@ struct RootView: View {
                     )
                 case .library:
                     LibraryPlaylistView(onOpenSettings: openSettingsDrawer)
+                        .rootSettingsDrawerGesture(
+                            isEnabled: !searchOverlayIsVisible && searchDestination == nil,
+                            onOpen: openSettingsDrawer,
+                            onChanged: { handleEdgeDrawerDragChanged($0, width: drawerWidth) },
+                            onEnded: { handleEdgeDrawerDragEnded($0, width: drawerWidth) }
+                        )
                 }
             }
+            .background(scheme.surfaceContainer.ignoresSafeArea())
             .navigationDestination(item: $searchDestination) { destination in
                 switch destination {
                 case let .artist(artist):
@@ -402,36 +404,102 @@ struct RootView: View {
     }
 
     private var bottomNavigation: some View {
-        HStack(spacing: 0) {
-            navigationButton("music.note", title: "首页", identifier: "tab-home", selected: homeTab == .home) { selectTab(.home) }
-            navigationButton("rectangle.stack", title: "资料库", identifier: "tab-library", selected: homeTab == .library) { selectTab(.library) }
+        HStack(spacing: 4) {
+            navigationButton("dot.radiowaves.left.and.right", title: "ON AIR", label: "首页", identifier: "tab-home", selected: homeTab == .home) {
+                selectTab(.home)
+            }
+            navigationButton("square.stack", title: "LIBRARY", label: "资料库", identifier: "tab-library", selected: homeTab == .library) {
+                selectTab(.library)
+            }
         }
-        .frame(height: SpotlightLayout.navigationHeight)
+        .padding(4)
+        .frame(width: 248, height: SpotlightLayout.navigationHeight)
+        .background {
+            ZStack {
+                Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(
+                    LinearGradient(
+                        colors: [
+                            scheme.onSurface.opacity(scheme.isDark ? 0.10 : 0.16),
+                            scheme.surfaceContainer.opacity(scheme.isDark ? 0.42 : 0.35),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            }
+        }
+        .overlay {
+            Capsule()
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(scheme.isDark ? 0.30 : 0.55),
+                            Color.white.opacity(0.06),
+                            Color.white.opacity(scheme.isDark ? 0.14 : 0.28),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.9
+                )
+                .allowsHitTesting(false)
+        }
+        .shadow(color: .black.opacity(0.36), radius: 22, y: 10)
     }
 
     private func selectTab(_ tab: HomeTab) {
         closeSearch()
         searchDestination = nil
-        withAnimation(AppMotion.emphasized(duration: 0.22, reduceMotion: reduceMotion)) {
+        withAnimation(AppMotion.emphasized(duration: 0.26, reduceMotion: reduceMotion)) {
             homeTab = tab
             // Reset pushed pages while leaving the root playback service and player mounted.
             routeRevision += 1
         }
     }
 
-    private func navigationButton(_ symbol: String, title: String, identifier: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    private func navigationButton(
+        _ symbol: String,
+        title: String,
+        label: String,
+        identifier: String,
+        selected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
         Button {
             AppHaptics.light()
             action()
         } label: {
-            Image(systemName: symbol)
-                .font(.system(size: 22, weight: selected ? .semibold : .regular))
-                .foregroundStyle(selected ? scheme.onSurface : scheme.onSurfaceVariant.opacity(0.75))
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                if selected {
+                    Circle()
+                        .fill(scheme.primary)
+                        .frame(width: 5, height: 5)
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 11.5, weight: .medium))
+                }
+                Text(title)
+                    .font(.system(size: 11, weight: selected ? .semibold : .medium, design: .monospaced))
+                    .tracking(0.8)
+            }
+            .foregroundStyle(selected ? scheme.onSurface : scheme.onSurfaceVariant)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if selected {
+                    Capsule()
+                        .fill(Color.white.opacity(scheme.isDark ? 0.13 : 0.42))
+                        .overlay {
+                            Capsule()
+                                .strokeBorder(Color.white.opacity(scheme.isDark ? 0.22 : 0.5), lineWidth: 0.6)
+                        }
+                        .matchedGeometryEffect(id: "active-nav-pill", in: navNamespace)
+                }
+            }
+            .contentShape(Capsule())
         }
-        .buttonStyle(.circleIcon(diameter: 42, haptic: false))
-        .accessibilityLabel(title)
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }
@@ -537,7 +605,7 @@ struct RootView: View {
 
     private func settingsDrawer(width: CGFloat, progress: CGFloat) -> some View {
         ZStack(alignment: .leading) {
-            Color.black.opacity(0.42 * progress)
+            Color.black.opacity(0.58 * progress)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture(perform: closeSettingsDrawer)
@@ -546,8 +614,15 @@ struct RootView: View {
             SettingsView(onClose: closeSettingsDrawer)
                 .frame(width: width)
                 .frame(maxHeight: .infinity)
+                .background(scheme.surfaceContainer.ignoresSafeArea())
+                .overlay(alignment: .trailing) {
+                    Rectangle()
+                        .fill(scheme.onSurface.opacity(0.08))
+                        .frame(width: 1)
+                        .ignoresSafeArea()
+                }
                 .offset(x: -width + width * progress)
-                .shadow(color: .black.opacity(0.22 * progress), radius: 18, x: 5)
+                .shadow(color: .black.opacity(0.45 * progress), radius: 24, x: 8)
                 .accessibilityHidden(progress < 0.01)
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 5, coordinateSpace: .global)
@@ -556,6 +631,7 @@ struct RootView: View {
                 )
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .opacity(progress > 0.001 ? 1 : 0)
         .allowsHitTesting(progress > 0 && pullController.pull == 0)
         .accessibilityHidden(progress == 0 || pullController.pull > 0)
     }

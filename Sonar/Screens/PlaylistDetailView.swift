@@ -126,7 +126,7 @@ struct PlaylistDetailView: View {
         .task {
             await refreshTrackDetails()
         }
-        .background(scheme.appSurface.ignoresSafeArea())
+        .background(scheme.surfaceContainer.ignoresSafeArea())
         .bottomChromeInset()
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
@@ -205,10 +205,22 @@ struct PlaylistDetailView: View {
                 .accessibilityIdentifier("playlist-detail-back")
             } else if let onOpenSettings {
                 Button(action: onOpenSettings) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(scheme.onSurface)
-                        .frame(width: 44, height: 44, alignment: .leading)
+                    HStack(spacing: 10) {
+                        Image(systemName: "line.3.horizontal")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(scheme.onSurfaceVariant)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("LIBRARY")
+                                .font(.system(size: 15, weight: .bold))
+                                .tracking(-0.2)
+                                .foregroundStyle(scheme.onSurface)
+                            Text("\(allEntries.count) TRACKS")
+                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                                .tracking(0.6)
+                                .foregroundStyle(scheme.primary)
+                        }
+                    }
+                    .frame(height: 44, alignment: .leading)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("设置")
@@ -220,16 +232,16 @@ struct PlaylistDetailView: View {
             if !allEntries.isEmpty {
                 Button { showsFilters = true } label: {
                     Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
-                        .font(.system(size: 21, weight: .medium))
-                        .foregroundStyle(filter.isActive ? scheme.primary : scheme.onSurface)
-                        .frame(width: 44, height: 44)
+                        .font(.system(size: 19, weight: .medium))
+                        .foregroundStyle(filter.isActive ? scheme.primary : scheme.onSurfaceVariant)
+                        .frame(width: 40, height: 44)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("筛选与排序")
                 .accessibilityValue(filter.isActive ? filter.summary : "未筛选")
                 .accessibilityIdentifier("playlist-filter-button")
 
-                Button(isSelecting ? "取消" : "选择") {
+                Button(isSelecting ? "DONE" : "SELECT") {
                     if isSelecting {
                         isSelecting = false
                         selectedIDs.removeAll()
@@ -237,14 +249,20 @@ struct PlaylistDetailView: View {
                         isSelecting = true
                     }
                 }
-                .font(.system(size: 15))
-                .foregroundStyle(scheme.onSurface)
+                .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+                .tracking(0.6)
+                .foregroundStyle(isSelecting ? scheme.primary : scheme.onSurface)
                 .frame(height: 44)
                 .accessibilityIdentifier("playlist-detail-select")
             }
         }
-        .padding(.horizontal, 16)
-        .frame(height: 44)
+        .padding(.horizontal, 20)
+        .frame(height: 50)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(scheme.onSurface.opacity(0.08))
+                .frame(height: 1)
+        }
     }
 
     private var selectionBar: some View {

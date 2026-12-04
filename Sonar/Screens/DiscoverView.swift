@@ -2,6 +2,34 @@ import SwiftData
 import SwiftUI
 import UIKit
 
+private struct LowfreqHomeMeter: View {
+    let isPlaying: Bool
+    let accent: Color
+
+    private let bars: [CGFloat] = [0.62, 1.0, 0.84, 0.70, 0.90, 0.58, 0.76, 0.50, 0.66]
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying)) { context in
+            let t = context.date.timeIntervalSinceReferenceDate
+            let ph = (t * 112.0 / 60.0).truncatingRemainder(dividingBy: 1.0)
+            let env = exp(-ph * 5.5)
+            let off = exp(-((ph + 0.5).truncatingRemainder(dividingBy: 1.0)) * 7.0) * 0.35
+
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(0..<bars.count, id: \.self) { k in
+                    let active = 0.28 + 0.72 * min(1.0, Double(bars[k]) * env + (k > 4 ? off : off * 0.3))
+                    let v = isPlaying ? active : (0.20 + 0.65 * Double(bars[k]))
+                    RoundedRectangle(cornerRadius: 0.5)
+                        .fill(accent)
+                        .frame(width: 2, height: max(2, 11 * v))
+                }
+            }
+            .frame(height: 11, alignment: .bottom)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 struct DiscoverView: View {
     let isActive: Bool
     let showsSpotlight: Bool
@@ -138,70 +166,402 @@ struct DiscoverView: View {
 
     private func homeContent(playlist: Playlist?, tracks: [Track]) -> some View {
         let featured = playbackService.queue.current ?? tracks.first(where: { $0.source.isEnabled })
-        let displayed = showsSpotlight ? Array(tracks.prefix(6)) : tracks
-        return ScrollView {
-            LazyVStack(spacing: 0) {
-                if showsSpotlight {
-                    spotlightHero(track: featured, caption: tracks.contains { $0.musicID == featured?.musicID } ? "来自你的收藏" : "正在聆听")
-                } else {
+        if showsSpotlight {
+            return AnyView(
+                lowfreqHomeStage(playlist: playlist, tracks: tracks, featured: featured)
+            )
+        }
+        let displayed = tracks
+        return AnyView(
+            ScrollView {
+                LazyVStack(spacing: 0) {
                     header.padding(.bottom, 20)
+                    playlistHeader(playlist: playlist, tracks: tracks)
+                    if !displayed.isEmpty {
+                        ForEach(Array(displayed.enumerated()), id: \.element.musicID) { index, track in
+                            SongRow(
+                                track: track, leading: .cover, trailing: .more,
+                                showAlbum: false, showDivider: false,
+                                isCurrent: playbackService.queue.current?.musicID == track.musicID,
+                                isPlaying: playbackService.state == .playing,
+                                onPlay: { Task { await playbackService.replaceQueue(tracks, startingAt: index, activePlaylistID: playlist?.id) } },
+                                onAction: { selectedTrackForActions = track }
+                            )
+                            .contextMenu {
+                                Button("立即播放", systemImage: "play.fill") { Task { await playbackService.replaceQueue(tracks, startingAt: index, activePlaylistID: playlist?.id) } }
+                                .disabled(!track.source.isEnabled)
+                                Button("下一首播放", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                                    Task { await playbackService.playNext(track); toastCenter.show("已设为下一首播放") }
+                                }
+                                .disabled(!track.source.isEnabled)
+                                Button("加入待播放", systemImage: "text.badge.plus") {
+                                    Task { let added = await playbackService.enqueue(track); toastCenter.show(added ? "已加入待播放" : "歌曲已在待播放中") }
+                                }
+                                .disabled(!track.source.isEnabled)
+                                Button("移出歌单", systemImage: "trash", role: .destructive) { removeTrack(track, from: playlist) }
+                            }
+                        }
+                    } else {
+                        VStack(spacing: 12) {
+                            Text("从一首喜欢的歌开始").font(.system(size: 19, weight: .semibold))
+                            Text("搜索歌曲，将它们留在你的收藏里")
+                                .font(.system(size: 13)).foregroundStyle(scheme.onSurfaceVariant)
+                            Button("搜索音乐", action: onOpenSearch)
+                                .buttonStyle(.borderedProminent).padding(.top, 8)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 48)
+                    }
+                    Color.clear.frame(height: 20)
                 }
-                playlistHeader(playlist: playlist, tracks: tracks)
-                if !displayed.isEmpty {
-                    ForEach(Array(displayed.enumerated()), id: \.element.musicID) { index, track in
-                        SongRow(
-                            track: track, leading: .cover, trailing: .more,
-                            showAlbum: false, showDivider: false,
-                            isCurrent: playbackService.queue.current?.musicID == track.musicID,
-                            isPlaying: playbackService.state == .playing,
-                            onPlay: { Task { await playbackService.replaceQueue(tracks, startingAt: index, activePlaylistID: playlist?.id) } },
-                            onAction: { selectedTrackForActions = track }
-                        )
-                        .contextMenu {
-                            Button("立即播放", systemImage: "play.fill") { Task { await playbackService.replaceQueue(tracks, startingAt: index, activePlaylistID: playlist?.id) } }
-                            .disabled(!track.source.isEnabled)
-                            Button("下一首播放", systemImage: "text.line.first.and.arrowtriangle.forward") {
-                                Task { await playbackService.playNext(track); toastCenter.show("已设为下一首播放") }
+            }
+            .scrollIndicators(.hidden)
+            .refreshable { await refreshTrackDetails(tracks, limit: 50, force: true) }
+        )
+    }
+
+    @ViewBuilder
+    private func lowfreqHomeStage(playlist: Playlist?, tracks: [Track], featured: Track?) -> some View {
+        let upNext = lowfreqUpNextTracks(tracks: tracks, current: featured)
+        let isPlaying = playbackService.state == .playing
+        let accent = scheme.primary
+        let ink = scheme.onSurface
+        let mute = scheme.onSurfaceVariant
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                // 1. 一体化顶栏：左菜单 + 品牌，右频道状态 + 搜索
+                HStack(alignment: .center, spacing: 12) {
+                    Button(action: onOpenSettings) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "line.3.horizontal")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(mute)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("SONAR")
+                                    .font(.system(size: 17, weight: .bold))
+                                    .tracking(-0.3)
+                                    .foregroundStyle(ink)
+                                Text("94.1 FM · LOSSLESS")
+                                    .font(.system(size: 10, weight: .regular, design: .monospaced))
+                                    .tracking(0.5)
+                                    .foregroundStyle(mute)
                             }
-                            .disabled(!track.source.isEnabled)
-                            Button("加入待播放", systemImage: "text.badge.plus") {
-                                Task { let added = await playbackService.enqueue(track); toastCenter.show(added ? "已加入待播放" : "歌曲已在待播放中") }
-                            }
-                            .disabled(!track.source.isEnabled)
-                            Button("移出歌单", systemImage: "trash", role: .destructive) { removeTrack(track, from: playlist) }
                         }
                     }
-                    if showsSpotlight, tracks.count > displayed.count {
-                        Button(action: onShowCollection) {
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("打开设置")
+
+                    Spacer(minLength: 8)
+
+                    VStack(alignment: .trailing, spacing: 3) {
+                        Text(playlist?.name ?? "Nachtschicht")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .tracking(-0.1)
+                            .foregroundStyle(ink)
+                            .lineLimit(1)
+                        HStack(spacing: 4) {
+                            Text(isPlaying ? "On air" : "Standby")
+                                .foregroundStyle(accent)
+                            Text("· \(tracks.count)")
+                                .foregroundStyle(mute)
+                        }
+                        .font(.system(size: 10, weight: .regular, design: .monospaced))
+                        .tracking(0.4)
+                    }
+
+                    Button(action: onOpenSearch) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 12.5, weight: .medium))
+                            Text("SEARCH")
+                                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                                .tracking(0.6)
+                        }
+                        .foregroundStyle(ink.opacity(0.88))
+                        .padding(.vertical, 6)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("搜索音乐")
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 18)
+
+                // 2. 正方形封套舞台（与页面同宽网格，无外层盒子）
+                GeometryReader { proxy in
+                    let side = proxy.size.width
+                    ZStack {
+                        if let featured {
+                            PlayerArtwork(track: featured, size: side, cornerRadius: 6, animatesChanges: true)
+                        } else {
+                            lowfreqPlaceholderSleeve(accent: accent)
+                        }
+                    }
+                    .frame(width: side, height: side)
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .strokeBorder(ink.opacity(0.08), lineWidth: 0.75)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        guard let featured else { onOpenSearch(); return }
+                        Task {
+                            if playbackService.queue.current?.musicID == featured.musicID {
+                                await playbackService.togglePlayback()
+                            } else if let idx = tracks.firstIndex(where: { $0.musicID == featured.musicID }) {
+                                await playbackService.replaceQueue(tracks, startingAt: idx, activePlaylistID: playlist?.id)
+                            }
+                        }
+                    }
+                }
+                .aspectRatio(1, contentMode: .fit)
+
+                // 3. Now Playing: 左 3 行信息 + 右圆形描边控制钮
+                HStack(alignment: .bottom, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(featured?.title ?? "Spree, 4 a.m.")
+                            .font(.system(size: 24, weight: .semibold))
+                            .tracking(-0.7)
+                            .foregroundStyle(ink)
+                            .lineLimit(1)
+                        Text(featured?.artist.isEmpty == false ? featured!.artist : "搜索或选择歌曲开始聆听")
+                            .font(.system(size: 15, weight: .regular))
+                            .foregroundStyle(ink.opacity(0.86))
+                            .lineLimit(1)
+                        Text(lowfreqMetaText(for: featured))
+                            .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                            .tracking(0.4)
+                            .foregroundStyle(mute)
+                            .lineLimit(1)
+                            .padding(.top, 2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    HStack(spacing: 8) {
+                        lowfreqCircleButton(systemName: "backward.end.fill", ink: ink) {
+                            Task { await playbackService.previous() }
+                        }
+                        lowfreqCircleButton(
+                            systemName: isPlaying ? "pause.fill" : "play.fill",
+                            ink: isPlaying ? (Color(hex: "#0E0E0E") ?? .black) : ink,
+                            fill: isPlaying ? accent : nil
+                        ) {
+                            Task {
+                                if playbackService.queue.current != nil {
+                                    await playbackService.togglePlayback()
+                                } else if let firstIdx = tracks.firstIndex(where: { $0.source.isEnabled }) {
+                                    await playbackService.replaceQueue(tracks, startingAt: firstIdx, activePlaylistID: playlist?.id)
+                                } else {
+                                    onOpenSearch()
+                                }
+                            }
+                        }
+                        lowfreqCircleButton(systemName: "forward.end.fill", ink: ink) {
+                            Task { await playbackService.next() }
+                        }
+                    }
+                }
+                .padding(.top, 20)
+
+                // 4. Scrubber: 2pt 细轨 + 时间码 + 9 柱节拍表
+                VStack(spacing: 8) {
+                    GeometryReader { proxy in
+                        let progress = MiniPlayerPresentation.progress(
+                            elapsed: playbackService.elapsed,
+                            duration: playbackService.duration
+                        )
+                        ZStack(alignment: .leading) {
+                            Capsule()
+                                .fill(ink.opacity(0.12))
+                                .frame(height: 2)
+                            Capsule()
+                                .fill(accent)
+                                .frame(width: max(0, proxy.size.width * progress), height: 2)
+                        }
+                        .frame(maxHeight: .infinity)
+                    }
+                    .frame(height: 10)
+
+                    HStack {
+                        Text(lowfreqFormatTime(playbackService.elapsed))
+                        Spacer()
+                        HStack(spacing: 8) {
+                            LowfreqHomeMeter(isPlaying: isPlaying, accent: accent)
+                            Text(playbackService.preferredQuality.rawValue.uppercased())
+                        }
+                        Spacer()
+                        Text("-" + lowfreqFormatTime(max(0, playbackService.duration - playbackService.elapsed)))
+                    }
+                    .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundStyle(mute)
+                }
+                .padding(.top, 16)
+
+                // 5. Up Next 内嵌 3 行队列（细分割线衔接）
+                VStack(alignment: .leading, spacing: 10) {
+                    Rectangle()
+                        .fill(ink.opacity(0.10))
+                        .frame(height: 1)
+
+                    Button(action: onShowCollection) {
+                        HStack {
+                            Text("Up next")
+                            Spacer()
+                            Text("\(tracks.count) tracks in library")
+                        }
+                        .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                        .tracking(0.4)
+                        .foregroundStyle(mute)
+                    }
+                    .buttonStyle(.plain)
+
+                    if upNext.isEmpty {
+                        Button(action: onOpenSearch) {
                             HStack {
-                                Text("查看全部 \(tracks.count) 首收藏")
+                                Text("搜索歌曲以填充待播队列")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(mute)
                                 Spacer()
                                 Image(systemName: "arrow.right")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(accent)
                             }
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(scheme.onSurfaceVariant)
-                            .padding(.horizontal, 24)
-                            .frame(minHeight: 52)
+                            .frame(height: 44)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityIdentifier("home-all-favorites")
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(upNext.prefix(3), id: \.musicID) { item in
+                                Button {
+                                    if let idx = tracks.firstIndex(where: { $0.musicID == item.musicID }) {
+                                        Task { await playbackService.replaceQueue(tracks, startingAt: idx, activePlaylistID: playlist?.id) }
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        PlayerArtwork(track: item, size: 32, cornerRadius: 3)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.title)
+                                                .font(.system(size: 13.5, weight: .medium))
+                                                .foregroundStyle(ink)
+                                                .lineLimit(1)
+                                            Text(item.artist.isEmpty ? "未知歌手" : item.artist)
+                                                .font(.system(size: 12))
+                                                .foregroundStyle(mute)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer(minLength: 8)
+                                        Text(item.source == .local ? "LOCAL" : "PLAY")
+                                            .font(.system(size: 10.5, design: .monospaced))
+                                            .foregroundStyle(mute)
+                                    }
+                                    .frame(height: 44)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
                     }
-                } else {
-                    VStack(spacing: 12) {
-                        Text("从一首喜欢的歌开始").font(.system(size: 19, weight: .semibold))
-                        Text("搜索歌曲，将它们留在你的收藏里")
-                            .font(.system(size: 13)).foregroundStyle(scheme.onSurfaceVariant)
-                        Button("搜索音乐", action: onOpenSearch)
-                            .buttonStyle(.borderedProminent).padding(.top, 8)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 48)
                 }
-                Color.clear.frame(height: 20)
+                .padding(.top, 20)
+
+                Color.clear.frame(height: 24)
             }
+            .padding(.horizontal, 20)
         }
-        .ignoresSafeArea(.container, edges: showsSpotlight ? .top : [])
+        .background(scheme.surfaceContainer.ignoresSafeArea())
         .scrollIndicators(.hidden)
         .refreshable { await refreshTrackDetails(tracks, limit: 50, force: true) }
+    }
+
+    private func lowfreqCircleButton(
+        systemName: String,
+        ink: Color,
+        fill: Color? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            AppHaptics.light()
+            action()
+        } label: {
+            Image(systemName: systemName)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(ink)
+                .frame(width: 38, height: 38)
+                .background {
+                    if let fill {
+                        Circle().fill(fill)
+                    } else {
+                        Circle().strokeBorder(ink.opacity(0.18), lineWidth: 1)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func lowfreqPlaceholderSleeve(accent: Color) -> some View {
+        ZStack {
+            VStack(spacing: 0) {
+                Color(hex: "#EDE3D1")
+                    .overlay(alignment: .bottom) {
+                        Circle()
+                            .fill(accent)
+                            .frame(width: 148, height: 148)
+                            .offset(y: 44)
+                    }
+                    .clipped()
+                Color(hex: "#1F3A2E")
+                    .overlay {
+                        VStack(spacing: 6) {
+                            ForEach(0..<6, id: \.self) { i in
+                                Capsule()
+                                    .fill(accent.opacity(0.75 - Double(i) * 0.1))
+                                    .frame(width: CGFloat(120 - i * 14), height: 3)
+                            }
+                        }
+                        .padding(.top, 10)
+                    }
+            }
+            VStack {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Sonar")
+                            .font(.system(size: 15, weight: .bold))
+                        Text("Deep Water Edition")
+                            .font(.system(size: 14, weight: .regular))
+                    }
+                    Spacer()
+                    Text("SN-01")
+                        .font(.system(size: 11, design: .monospaced))
+                }
+                .foregroundStyle(Color(hex: "#1F3A2E") ?? .black)
+                .padding(16)
+                Spacer()
+            }
+        }
+    }
+
+    private func lowfreqUpNextTracks(tracks: [Track], current: Track?) -> [Track] {
+        guard !tracks.isEmpty else { return [] }
+        guard let current, let idx = tracks.firstIndex(where: { $0.musicID == current.musicID }) else {
+            return Array(tracks.prefix(3))
+        }
+        let tail = tracks.dropFirst(idx + 1)
+        let head = tracks.prefix(idx)
+        return Array((Array(tail) + Array(head)).prefix(3))
+    }
+
+    private func lowfreqMetaText(for track: Track?) -> String {
+        guard let track else { return "Sonar · Editorial Prototype · 2026" }
+        let album = track.album.isEmpty ? "Single" : track.album
+        let source = track.source == .local ? "Local" : "Online"
+        return "\(album) · \(source)"
+    }
+
+    private func lowfreqFormatTime(_ value: TimeInterval) -> String {
+        guard value.isFinite, value >= 0 else { return "0:00" }
+        return String(format: "%d:%02d", Int(value) / 60, Int(value) % 60)
     }
 
     private func spotlightHero(track: Track?, caption: String) -> some View {
@@ -379,17 +739,27 @@ struct HomeSearchOverlay: View {
                             searchContent
                         }
                         .frame(maxHeight: min(max(proxy.size.height - 84, 0), 600))
-                        .background(scheme.appSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                        .shadow(color: .black.opacity(0.16), radius: 20, y: 8)
+                        .background(scheme.surfaceContainer, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                .strokeBorder(scheme.onSurface.opacity(0.08), lineWidth: 1)
+                                .allowsHitTesting(false)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .shadow(color: .black.opacity(0.42), radius: 24, y: 10)
                         .foregroundStyle(scheme.onSurface)
                         .transition(.opacity)
                     } else {
                         searchLanding
                             .frame(maxHeight: min(max(proxy.size.height - 84, 0), 520))
-                            .background(scheme.appSurface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-                            .shadow(color: .black.opacity(0.16), radius: 20, y: 8)
+                            .background(scheme.surfaceContainer, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                    .strokeBorder(scheme.onSurface.opacity(0.08), lineWidth: 1)
+                                    .allowsHitTesting(false)
+                            }
+                            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                            .shadow(color: .black.opacity(0.42), radius: 24, y: 10)
                             .foregroundStyle(scheme.onSurface)
                             .transition(.opacity)
                     }
