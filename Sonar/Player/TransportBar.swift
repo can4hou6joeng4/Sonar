@@ -29,6 +29,37 @@ extension PlaybackService.PlaybackMode {
     }
 }
 
+struct PlaybackModeMenu<Content: View>: View {
+    let identifierPrefix: String
+    let label: Content
+
+    @Environment(PlaybackService.self) private var playbackService
+    @Environment(ToastCenter.self) private var toastCenter
+
+    init(identifierPrefix: String, @ViewBuilder label: () -> Content) {
+        self.identifierPrefix = identifierPrefix
+        self.label = label()
+    }
+
+    var body: some View {
+        Menu {
+            ForEach(PlaybackService.PlaybackMode.allCases, id: \.self) { mode in
+                Button(
+                    mode.title,
+                    systemImage: playbackService.playbackMode == mode ? "checkmark" : mode.systemImage
+                ) {
+                    AppHaptics.light()
+                    playbackService.setPlaybackMode(mode)
+                    toastCenter.show(mode.title)
+                }
+                .accessibilityIdentifier("\(identifierPrefix)-\(mode.rawValue)")
+            }
+        } label: {
+            label
+        }
+    }
+}
+
 enum PlaybackStatusPresentation {
     static func text(for state: PlaybackService.State) -> String {
         switch state {
@@ -145,20 +176,10 @@ struct TransportBar: View {
                 }
                 .frame(maxWidth: .infinity)
 
-                Button {
-                    AppHaptics.light()
-                    let mode: PlaybackService.PlaybackMode
-                    switch playbackService.playbackMode {
-                    case .sequence, .shuffle: mode = .repeatOne
-                    case .repeatOne: mode = .playInOrder
-                    case .playInOrder: mode = .sequence
-                    }
-                    playbackService.setPlaybackMode(mode)
-                    toastCenter.show(mode.title)
-                } label: {
-                    Image(systemName: repeatSymbol)
+                PlaybackModeMenu(identifierPrefix: "player-playback-mode") {
+                    Image(systemName: playbackService.playbackMode.systemImage)
                         .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(playbackService.playbackMode == .shuffle ? muteColor : inkColor)
+                        .foregroundStyle(inkColor)
                         .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
@@ -166,14 +187,8 @@ struct TransportBar: View {
                 .buttonStyle(.bounce)
                 .disabled(!isEnabled)
                 .accessibilityLabel("播放模式，\(playbackService.playbackMode.title)")
+                .accessibilityHint("单击选择播放模式")
                 .accessibilityIdentifier("player-playback-mode")
-                .contextMenu {
-                    ForEach(PlaybackService.PlaybackMode.allCases, id: \.self) { mode in
-                        Button(mode.title, systemImage: mode.systemImage) {
-                            playbackService.setPlaybackMode(mode)
-                        }
-                    }
-                }
             }
 
             PlaybackStatusLine()
@@ -208,14 +223,6 @@ struct TransportBar: View {
         .buttonStyle(.bounce(scale: 0.90, opacity: 0.85, haptic: false))
         .disabled(!isEnabled)
         .accessibilityLabel(label)
-    }
-
-    private var repeatSymbol: String {
-        switch playbackService.playbackMode {
-        case .repeatOne: "repeat.1"
-        case .playInOrder: "arrow.right"
-        case .shuffle, .sequence: "repeat"
-        }
     }
 
     private var playbackIcon: String {
@@ -409,18 +416,6 @@ private struct LowfreqBeatMeter: View {
             .frame(height: 12, alignment: .bottom)
         }
         .accessibilityHidden(true)
-    }
-}
-
-private extension Quality {
-    var shortBadge: String {
-        switch self {
-        case .master: "MASTER"
-        case .hiRes: "HI-RES"
-        case .lossless: "FLAC"
-        case .high: "320K"
-        case .standard: "128K"
-        }
     }
 }
 

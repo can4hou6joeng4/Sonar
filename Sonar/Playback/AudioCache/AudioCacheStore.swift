@@ -59,6 +59,21 @@ struct CachedAudio: Codable, Sendable, Equatable, Identifiable {
     }
 }
 
+struct AudioCacheCatalog: Equatable, Sendable {
+    struct TrackEntry: Identifiable, Equatable, Sendable {
+        let id: String
+        let title: String
+        let artist: String
+        let album: String
+        let qualities: [Quality]
+        let byteCount: Int64
+        let cachedAt: Date
+    }
+
+    let tracks: [TrackEntry]
+    let totalBytes: Int64
+}
+
 /// 音频与原子索引独立于歌单数据库。空间不足时停止新增，不淘汰已有缓存。
 actor AudioCacheStore {
     private struct Index: Codable {
@@ -73,8 +88,14 @@ actor AudioCacheStore {
 
     enum StoreError: LocalizedError, Sendable {
         case invalidFile
+        case unreadableCatalog
 
-        var errorDescription: String? { "音频缓存文件为空或已损坏" }
+        var errorDescription: String? {
+            switch self {
+            case .invalidFile: "音频缓存文件为空或已损坏"
+            case .unreadableCatalog: "暂时无法读取缓存目录。"
+            }
+        }
     }
 
     private static let indexVersion = 2
@@ -182,6 +203,84 @@ actor AudioCacheStore {
         prepare()
         pruneMissingFiles()
         return entries.values.sorted { $0.lastAccessedAt > $1.lastAccessedAt }
+    }
+
+    func catalog() throws -> AudioCacheCatalog {
+        do {
+            let candidates = try readCatalogEntries().sorted {
+                if $0.createdAt != $1.createdAt { return $0.createdAt > $1.createdAt }
+                if $0.id != $1.id { return $0.id < $1.id }
+                return $0.fileName < $1.fileName
+            }
+            var seenEntries = Set<String>()
+            var seenFiles = Set<String>()
+            var songs: [String: [CachedAudio]] = [:]
+            for entry in candidates {
+                try Task.checkCancellation()
+                guard !seenEntries.contains(entry.id), !seenFiles.contains(entry.fileName),
+                      Self.isSafeFileName(entry.fileName), entry.byteCount > 0,
+                      fileURL(for: entry).pathExtension.lowercased() != "json",
+                      try catalogFileSize(at: fileURL(for: entry)) == entry.byteCount else { continue }
+                seenEntries.insert(entry.id)
+                seenFiles.insert(entry.fileName)
+                songs[entry.musicID, default: []].append(entry)
+            }
+            let tracks = songs.values.compactMap { versions -> AudioCacheCatalog.TrackEntry? in
+                guard let latest = versions.first else { return nil }
+                return AudioCacheCatalog.TrackEntry(
+                    id: latest.musicID, title: latest.title, artist: latest.artist, album: latest.album,
+                    qualities: versions.map(\.quality).sorted { $0.rank > $1.rank },
+                    byteCount: versions.reduce(0) { $0 + $1.byteCount }, cachedAt: latest.createdAt
+                )
+            }.sorted {
+                $0.cachedAt == $1.cachedAt ? $0.id < $1.id : $0.cachedAt > $1.cachedAt
+            }
+            return AudioCacheCatalog(tracks: tracks, totalBytes: tracks.reduce(0) { $0 + $1.byteCount })
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw StoreError.unreadableCatalog
+        }
+    }
+
+    private func readCatalogEntries() throws -> [CachedAudio] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        var missingIndex = false
+        var damagedIndex = false
+        do {
+            let index = try decoder.decode(Index.self, from: Data(contentsOf: indexURL))
+            guard (1...Self.indexVersion).contains(index.version) else { throw StoreError.unreadableCatalog }
+            return index.entries
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == CocoaError.fileReadNoSuchFile.rawValue {
+            missingIndex = true
+        } catch is DecodingError {
+            damagedIndex = true
+        }
+        let files = try fileManager.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        let sidecars = files.filter { $0.lastPathComponent != "index.json" && $0.pathExtension == "json" }
+        if sidecars.isEmpty {
+            if missingIndex { return [] }
+            if damagedIndex { throw StoreError.unreadableCatalog }
+        }
+        return try sidecars.map { url in
+            try Task.checkCancellation()
+            guard try catalogFileSize(at: url) != nil else { throw StoreError.unreadableCatalog }
+            let entry = try decoder.decode(CachedAudio.self, from: Data(contentsOf: url))
+            guard url.lastPathComponent == entry.fileName + ".json" else { throw StoreError.unreadableCatalog }
+            return entry
+        }
+    }
+
+    private func catalogFileSize(at url: URL) throws -> Int64? {
+        do {
+            let attributes = try fileManager.attributesOfItem(atPath: url.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else { return nil }
+            guard let bytes = attributes[.size] as? NSNumber else { throw StoreError.unreadableCatalog }
+            return bytes.int64Value
+        } catch let error as NSError where error.domain == NSCocoaErrorDomain && error.code == CocoaError.fileReadNoSuchFile.rawValue {
+            return nil
+        }
     }
 
     func lastErrorMessage() -> String? { lastError }

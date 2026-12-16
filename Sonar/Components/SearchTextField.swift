@@ -8,8 +8,7 @@ import UIKit
 /// 表现为「选不了输入法 / 拼不出拼音」。这里直接监听 `UITextField.markedTextRange`：
 /// 组合期间只同步文本、不触发搜索；组合结束后再回调一次。
 ///
-/// 等输入框挂在活跃窗口上再请求焦点，必要时重试；首次显示键盘后
-/// 重新聚焦一次，以兼容需要重新连接宿主的第三方输入法。
+/// 等输入框挂在活跃窗口上再请求焦点，必要时重试；键盘显示后保持当前输入会话。
 struct SearchTextField: UIViewRepresentable {
     @Binding var text: String
     @Binding var isFocused: Bool
@@ -50,7 +49,6 @@ struct SearchTextField: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: UITextField, coordinator: Coordinator) {
         coordinator.cancelFocusRequest()
-        coordinator.stopObservingKeyboard()
         uiView.delegate = nil
     }
 
@@ -72,10 +70,6 @@ struct SearchTextField: UIViewRepresentable {
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: SearchTextField
         private var focusWorkItem: DispatchWorkItem?
-        private var keyboardObserver: NSObjectProtocol?
-        private var didRepairForCurrentFocus = false
-        private var isRepairingFocus = false
-        private weak var currentField: UITextField?
         /// 约 2 秒（40 帧）足够覆盖浮层动画、旋转和首帧布局。
         private static let maxFocusAttempts = 40
         private static let initialFocusDelay: TimeInterval = 0.2
@@ -98,8 +92,6 @@ struct SearchTextField: UIViewRepresentable {
         /// 放弃焦点并取消尚未执行的重试。
         func releaseFocus(_ field: UITextField) {
             cancelFocusRequest()
-            didRepairForCurrentFocus = false
-            isRepairingFocus = false
             guard field.isFirstResponder else { return }
             DispatchQueue.main.async { [weak self, weak field] in
                 guard let self, let field, !self.parent.isFocused, field.isFirstResponder else { return }
@@ -127,8 +119,6 @@ struct SearchTextField: UIViewRepresentable {
                     }
                     return
                 }
-                self.currentField = field
-                self.installKeyboardObserver()
                 let accepted = field.becomeFirstResponder()
                 KeyboardDiagnostics.shared.log("become_first a=\(attempt) ok=\(accepted)")
                 guard accepted else {
@@ -142,58 +132,6 @@ struct SearchTextField: UIViewRepresentable {
             }
             focusWorkItem = workItem
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
-        }
-
-        /// 键盘首次显示后执行兼容处理，每次聚焦只执行一次。
-        private func installKeyboardObserver() {
-            guard keyboardObserver == nil else { return }
-            keyboardObserver = NotificationCenter.default.addObserver(
-                forName: UIResponder.keyboardDidShowNotification,
-                object: nil,
-                queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.repairKeyboardIfNeeded()
-                }
-            }
-        }
-
-        func stopObservingKeyboard() {
-            if let keyboardObserver {
-                NotificationCenter.default.removeObserver(keyboardObserver)
-            }
-            keyboardObserver = nil
-        }
-
-        private func repairKeyboardIfNeeded() {
-            guard let field = currentField,
-                  !didRepairForCurrentFocus,
-                  parent.isFocused,
-                  field.isFirstResponder else { return }
-            let mode = KeyboardDiagnostics.currentRepairMode
-            guard mode != .off else { return }
-            didRepairForCurrentFocus = true
-            switch mode {
-            case .off:
-                break
-            case .reload:
-                KeyboardDiagnostics.shared.log("repair_reload")
-                field.reloadInputViews()
-            case .refocus:
-                KeyboardDiagnostics.shared.log("repair_refocus")
-                isRepairingFocus = true
-                field.resignFirstResponder()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self, weak field] in
-                    guard let self, let field else { return }
-                    guard self.parent.isFocused, !field.isFirstResponder else {
-                        self.isRepairingFocus = false
-                        return
-                    }
-                    let accepted = field.becomeFirstResponder()
-                    self.isRepairingFocus = false
-                    KeyboardDiagnostics.shared.log("repair_refocus_result ok=\(accepted)")
-                }
-            }
         }
 
         /// 只有真正挂在处于前台活跃状态的窗口上才适合要焦点。
@@ -223,18 +161,11 @@ struct SearchTextField: UIViewRepresentable {
 
         func textFieldDidBeginEditing(_ textField: UITextField) {
             cancelFocusRequest()
-            currentField = textField
-            installKeyboardObserver()
             KeyboardDiagnostics.shared.log("begin_edit \(KeyboardDiagnostics.shared.summary(for: textField))")
             if !parent.isFocused { parent.isFocused = true }
         }
 
         func textFieldDidEndEditing(_ textField: UITextField) {
-            guard !isRepairingFocus else {
-                KeyboardDiagnostics.shared.log("end_edit_for_repair")
-                return
-            }
-            didRepairForCurrentFocus = false
             KeyboardDiagnostics.shared.log("end_edit")
             if parent.isFocused { parent.isFocused = false }
         }

@@ -3,8 +3,6 @@ import SwiftUI
 
 /// 资料库 Tab 的根页面：直接就是唯一歌单的详情，不再有中间概览页。
 struct LibraryPlaylistView: View {
-    let onOpenSettings: () -> Void
-
     @Environment(\.m3Scheme) private var scheme
     @Query(sort: \Playlist.sortIndex) private var playlists: [Playlist]
 
@@ -15,11 +13,7 @@ struct LibraryPlaylistView: View {
     var body: some View {
         Group {
             if let personalPlaylist {
-                PlaylistDetailView(
-                    playlist: personalPlaylist,
-                    showsBackButton: false,
-                    onOpenSettings: onOpenSettings
-                )
+                PlaylistDetailView(playlist: personalPlaylist, showsBackButton: false)
             } else {
                 ProgressView("正在准备歌单…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

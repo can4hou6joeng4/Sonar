@@ -24,10 +24,26 @@ struct SonarApp: App {
     var body: some Scene {
         WindowGroup {
             if let container = bootstrap.container {
-                ReadySonarView()
+                SonarLaunchView()
                     .modelContainer(container)
             } else {
                 LibraryRecoveryView(retry: bootstrap.retry)
+            }
+        }
+    }
+}
+
+private struct SonarLaunchView: View {
+    @State private var credentialsAreReady = false
+
+    var body: some View {
+        Group {
+            if credentialsAreReady {
+                ReadySonarView()
+            } else {
+                SourceSetupView {
+                    credentialsAreReady = true
+                }
             }
         }
     }
@@ -48,6 +64,7 @@ private final class SonarServices {
     let sleepTimer: SleepTimer
     let networkStatus: NetworkStatusMonitor
     let audioCache: AudioCacheController
+    let cacheStore: AudioCacheStore
 
     init() {
         let credentials = BuildCredentialStore()
@@ -74,6 +91,7 @@ private final class SonarServices {
         let networkStatus = NetworkStatusMonitor()
         self.networkStatus = networkStatus
         let cacheStore = AudioCacheStore()
+        self.cacheStore = cacheStore
         let cacheDownloader = AudioCacheDownloader(
             store: cacheStore,
             resolver: resolver,
@@ -107,7 +125,7 @@ private struct ReadySonarView: View {
     @State private var services = SonarServices()
 
     var body: some View {
-        ThemedRootView(sourceRuntime: services.sourceRuntime)
+        ThemedRootView(sourceRuntime: services.sourceRuntime, cacheStore: services.cacheStore)
             .environment(services.playbackService)
             .environment(services.themeState)
             .environment(services.uiPreferences)
@@ -125,6 +143,7 @@ private struct ReadySonarView: View {
 
 private struct ThemedRootView: View {
     let sourceRuntime: SourceRuntime
+    let cacheStore: AudioCacheStore
 
     @Environment(SonarThemeState.self) private var themeState
     @Environment(UIPlaybackPreferences.self) private var uiPreferences
@@ -141,7 +160,7 @@ private struct ThemedRootView: View {
         )
         let shouldReduceMotion = reduceMotion || !uiPreferences.motionEnabled
 
-        RootView(sourceRuntime: sourceRuntime)
+        RootView(sourceRuntime: sourceRuntime, cacheStore: cacheStore)
             .environment(\.m3Scheme, scheme)
             .environment(\.playerPalette, PlayerPalette(scheme: scheme))
             .environment(\.sonarReduceMotion, shouldReduceMotion)

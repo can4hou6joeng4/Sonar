@@ -27,22 +27,6 @@ enum PlayerPullMetrics {
     }
 }
 
-enum EdgeBackMetrics {
-    static let activationWidth: CGFloat = 26
-    static let dismissVelocity: CGFloat = 500
-    static let dismissDistanceRatio: CGFloat = 0.32
-    static let backgroundParallaxRatio: CGFloat = 0.22
-
-    static func canStart(at x: CGFloat) -> Bool {
-        x < activationWidth
-    }
-
-    static func shouldDismiss(translationX: CGFloat, velocityX: CGFloat, containerWidth: CGFloat) -> Bool {
-        translationX > 0
-            && (velocityX > dismissVelocity || translationX > containerWidth * dismissDistanceRatio)
-    }
-}
-
 @MainActor
 @Observable
 final class PlayerPullController {
@@ -181,74 +165,5 @@ private struct PlayerDismissGestureModifier: ViewModifier {
 extension View {
     func playerDismissGesture(controller: PlayerPullController) -> some View {
         modifier(PlayerDismissGestureModifier(controller: controller))
-    }
-
-    func ncmEdgeSwipeBack() -> some View {
-        modifier(EdgeSwipeBackModifier())
-    }
-}
-
-private struct EdgeSwipeBackModifier: ViewModifier {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.sonarReduceMotion) private var reduceMotion
-
-    @State private var isActive = false
-    @State private var translationX: CGFloat = 0
-    @State private var lastTranslationX: CGFloat = 0
-    @State private var lastTimestamp: CFTimeInterval?
-    @State private var velocityX: CGFloat = 0
-
-    func body(content: Content) -> some View {
-        GeometryReader { proxy in
-            content
-                .frame(width: proxy.size.width, height: proxy.size.height)
-                .offset(x: translationX)
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 5, coordinateSpace: .global)
-                        .onChanged { value in handleChanged(value) }
-                        .onEnded { value in handleEnded(value, width: proxy.size.width) }
-                )
-        }
-    }
-
-    private func handleChanged(_ value: DragGesture.Value) {
-        guard isActive || EdgeBackMetrics.canStart(at: value.startLocation.x) else { return }
-        let now = CACurrentMediaTime()
-        if !isActive {
-            isActive = true
-            lastTranslationX = 0
-            lastTimestamp = now
-        }
-        let current = max(value.translation.width, 0)
-        let delta = current - lastTranslationX
-        if let lastTimestamp {
-            let interval = now - lastTimestamp
-            if interval > 0 { velocityX = delta / interval }
-        }
-        translationX = current
-        lastTranslationX = current
-        lastTimestamp = now
-    }
-
-    private func handleEnded(_ value: DragGesture.Value, width: CGFloat) {
-        guard isActive else { return }
-        let shouldDismiss = EdgeBackMetrics.shouldDismiss(
-            translationX: max(value.translation.width, translationX),
-            velocityX: velocityX,
-            containerWidth: width
-        )
-        if shouldDismiss {
-            dismiss()
-        } else if reduceMotion {
-            translationX = 0
-        } else {
-            withAnimation(.timingCurve(0.32, 0.72, 0, 1, duration: AppMotion.medium)) {
-                translationX = 0
-            }
-        }
-        isActive = false
-        lastTranslationX = 0
-        lastTimestamp = nil
-        velocityX = 0
     }
 }

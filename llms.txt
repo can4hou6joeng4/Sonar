@@ -51,16 +51,16 @@ cd Sonar
 ## 路径 C：iOS 未签名 IPA
 
 ```sh
-./scripts/package-ios.sh --out=build/Sonar-local.ipa
+./scripts/package-ios.sh --out=build/Sonar-shareable.ipa
 # 规避 WidgetKit 崩溃的环境可加 --no-widget
 ```
 
-产物未签名，需用用户自己的签名工具处理 App 与内嵌 Widget；不要声称已能直接安装。也可直接取 Releases 中现成的未签名 IPA。
+当前源码默认打包不含任何凭据。产物未签名，需用用户自己的签名工具处理 App 与内嵌 Widget；不要声称已能直接安装。Releases 中现成的未签名预览包早于首次启动配置流程。
 
 ## 验收
 
 - `./scripts/build-and-run.sh --verify` 退出码 0 且 App 已启动 = 构建可用。
-- 编译通过 ≠ 在线播放可用：无凭据时在线搜索/播放失败属预期，本地音乐播放仍应正常。
+- 编译通过 ≠ 在线播放可用：当前 iOS 会在缺少凭据时停留在首次配置页；该页只检查输入格式。macOS 可在未配置音源时使用本地功能。
 - 排查建议：先看 `--logs` 输出，再确认 `perf.log` 中的 `url_ready` / `playback_failed` 记录。
 
 ## 凭据（不要代填、不要提交）
@@ -69,10 +69,10 @@ cd Sonar
 
 | 凭据 | 配置方式 |
 | --- | --- |
-| ChKSz Key | 源码构建时通过环境变量 `SONAR_CHKSZ_KEY` 注入，脚本生成 `BuildCredentials.json`（已被 Git 忽略） |
-| 网易云登录 Cookie | App 设置内粘贴用户自己的 Cookie，存入本机钥匙串 |
+| ChKSz Key | 当前 iOS 首次启动填写缺项，存入本机钥匙串；Mac 本地构建可通过 `SONAR_CHKSZ_KEY` 注入 |
+| 网易云 `MUSIC_U` Cookie | 当前 iOS 首次启动填写缺项，存入本机钥匙串 |
 
-需要用户自行申请；不要代为注册、索要密码或把密钥写进仓库。
+输入仅在本地做格式检查；账号权限、有效期和额度以相应服务为准。只使用本人有权使用的凭据，不要代为注册、索要密码或把密钥写进仓库。不分发显式注入两项凭据的 `--personal` 自用包。
 
 ## 贡献约定（改动前必读）
 

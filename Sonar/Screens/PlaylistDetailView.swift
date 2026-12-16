@@ -36,7 +36,6 @@ struct PlaylistDetailView: View {
     private let fallbackTracks: [Track]
     private let onBack: (() -> Void)?
     private let showsBackButton: Bool
-    private let onOpenSettings: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -55,8 +54,7 @@ struct PlaylistDetailView: View {
     init(
         playlist: Playlist,
         onBack: (() -> Void)? = nil,
-        showsBackButton: Bool = true,
-        onOpenSettings: (() -> Void)? = nil
+        showsBackButton: Bool = true
     ) {
         self.playlist = playlist
         fallbackTitle = PersonalPlaylistDefaults.name
@@ -65,7 +63,6 @@ struct PlaylistDetailView: View {
         fallbackTracks = []
         self.onBack = onBack
         self.showsBackButton = showsBackButton
-        self.onOpenSettings = onOpenSettings
     }
 
     init(title: String, subtitle: String, description: String, tracks: [Track]) {
@@ -76,7 +73,6 @@ struct PlaylistDetailView: View {
         fallbackTracks = tracks
         onBack = nil
         showsBackButton = true
-        onOpenSettings = nil
     }
 
     private var title: String {
@@ -130,7 +126,6 @@ struct PlaylistDetailView: View {
         .bottomChromeInset()
         .toolbar(.hidden, for: .navigationBar)
         .navigationBarBackButtonHidden(true)
-        .ncmEdgeSwipeBack()
         .onChange(of: filter) { _, _ in selectedIDs.removeAll() }
         .onChange(of: allEntries.map(\.id)) { _, ids in selectedIDs.formIntersection(Set(ids)) }
         .sheet(isPresented: $showsFilters) {
@@ -203,28 +198,20 @@ struct PlaylistDetailView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("返回")
                 .accessibilityIdentifier("playlist-detail-back")
-            } else if let onOpenSettings {
-                Button(action: onOpenSettings) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "line.3.horizontal")
-                            .font(.system(size: 15, weight: .medium))
-                            .foregroundStyle(scheme.onSurfaceVariant)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("LIBRARY")
-                                .font(.system(size: 15, weight: .bold))
-                                .tracking(-0.2)
-                                .foregroundStyle(scheme.onSurface)
-                            Text("\(allEntries.count) TRACKS")
-                                .font(.system(size: 9.5, weight: .medium, design: .monospaced))
-                                .tracking(0.6)
-                                .foregroundStyle(scheme.primary)
-                        }
-                    }
-                    .frame(height: 44, alignment: .leading)
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("LIBRARY")
+                        .font(.system(size: 15, weight: .bold))
+                        .tracking(-0.2)
+                        .foregroundStyle(scheme.onSurface)
+                        .accessibilityIdentifier("library-root-title")
+                        .accessibilityAddTraits(.isHeader)
+                    Text("\(allEntries.count) TRACKS")
+                        .font(.system(size: 9.5, weight: .medium, design: .monospaced))
+                        .tracking(0.6)
+                        .foregroundStyle(scheme.primary)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("设置")
-                .accessibilityIdentifier("playlist-detail-settings")
+                .frame(minHeight: 44, alignment: .leading)
             }
 
             Spacer()

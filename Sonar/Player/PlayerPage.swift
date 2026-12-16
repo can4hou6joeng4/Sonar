@@ -329,12 +329,10 @@ enum PlayerSurfaceTransitionDirection: Int, Equatable {
 struct PlayerPage: View {
     private enum PresentedSheet: Identifiable {
         case cover(Track)
-        case quality(Track)
 
         var id: String {
             switch self {
             case .cover: "cover"
-            case .quality: "quality"
             }
         }
     }
@@ -347,7 +345,6 @@ struct PlayerPage: View {
     @Environment(PlaybackService.self) private var playbackService
     @Environment(ToastCenter.self) private var toastCenter
     @Environment(\.modelContext) private var modelContext
-    @Environment(\.sonarReduceMotion) private var reduceMotion
     @Environment(\.lyricsService) private var lyricsService
     @Query(
         filter: #Predicate<Playlist> {
@@ -434,7 +431,6 @@ struct PlayerPage: View {
                         presentedSheet = nil
                         toggleCollection(of: track)
                     },
-                    onSelectQuality: { transitionSheet(to: .quality(track)) },
                     onShareLyricsCard: {
                         presentedSheet = nil
                         Task { @MainActor in
@@ -450,10 +446,6 @@ struct PlayerPage: View {
                 )
                 .presentationDetents([.fraction(0.62)])
                 .presentationDragIndicator(.visible)
-            case let .quality(track):
-                QualitySheet(track: track)
-                    .presentationDetents([.fraction(0.72)])
-                    .presentationDragIndicator(.visible)
             }
         }
     }
@@ -524,15 +516,6 @@ struct PlayerPage: View {
             toastCenter: toastCenter,
             playbackService: playbackService
         )
-    }
-
-    private func transitionSheet(to destination: PresentedSheet) {
-        presentedSheet = nil
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 180))
-            guard !Task.isCancelled else { return }
-            presentedSheet = destination
-        }
     }
 }
 

@@ -50,15 +50,15 @@ curl -fsSL https://sonar.bobochang.cn/install.sh | sh   # 下载 → 校验 SHA-
 ### iOS
 
 <p align="center">
-  <a href="assets/previews/ios-main.png"><img src="assets/previews/ios-main.png" width="900" alt="iOS 封面大图主页、播放页与资料库实图" /></a>
+  <a href="assets/previews/ios-main.png"><img src="assets/previews/ios-main.png" width="900" alt="iOS 深色主页、播放页与资料库实图" /></a>
 </p>
 
-当前 iOS 源码已重构为一体化深色编辑部视觉（暖炭黑画布 `#161616` / `#0E0E0E` 与可选强调色）：首页直接呈现 `SONAR / ON AIR` 顶栏、`6pt` 封套舞台、Now Playing 播控、极细进度条 + 9 柱节拍律动条与内嵌 3 行 Up Next 队列；底部采用居中悬浮液态玻璃胶囊导航（`ON AIR / LIBRARY`）；资料库、搜索弹层、右滑设置抽屉与全屏播放页均已统一视觉语言，设置页支持 6 套精选强调色与封面动态取色切换。
+当前 iOS 源码使用一体化深色编辑部视觉（暖炭黑画布 `#161616` / `#0E0E0E`，强调色随封面更新）：首页呈现 `SONAR / ON AIR` 顶栏、`6pt` 封套舞台、Now Playing 播控、极细进度条、9 柱节拍律动条与内嵌 3 行 Up Next 队列；底部导航提供 `ON AIR / LIBRARY / 我的`。不再提供设置页、齿轮入口或自定义右滑；首次启动只提示补齐缺失的音源凭据。
 
-下方截图为此前使用 iPhone 17 Pro 模拟器拍摄的旧版界面预览，尚未替换为最新 LOWFREQ 一体化界面截图。当前仅启用网易云音源，其他音源隐藏并停止调用；旧收藏保留并标记为「不可用」。最新 iOS 预览包包含这些源码调整，下载与安装方式见下文。
+上述截图由 iPhone 18 Pro 模拟器中的当前源码界面拍摄。当前仅启用网易云音源，其他音源隐藏并停止调用；旧收藏保留并标记为「不可用」。下文所列公开预览包早于这些源码调整。第二组展示已选中随机播放的播放模式菜单、同步歌词与待播放队列。
 
 <p align="center">
-  <a href="assets/previews/ios-details.png"><img src="assets/previews/ios-details.png" width="900" alt="iOS 黑胶启动动画、同步歌词与浅色主页实图" /></a>
+  <a href="assets/previews/ios-details.png"><img src="assets/previews/ios-details.png" width="900" alt="iOS 随机播放模式菜单、同步歌词与待播放队列实图" /></a>
 </p>
 
 ### macOS
@@ -74,30 +74,30 @@ curl -fsSL https://sonar.bobochang.cn/install.sh | sh   # 下载 → 校验 SHA-
 ## 功能
 
 - **本地音乐播放**：支持导入本地音频文件或文件夹（MP3、FLAC、M4A、WAV 等），自动读取 ID3 元数据、艺术家、专辑与内嵌封面，自动匹配同目录下的同名 .lrc 同步歌词。无需任何第三方凭据与网络即可离线畅享原生播放体验。
-- **iOS 聆听界面**：一体化深色编辑部首页（`6pt` 封套舞台、9 柱节拍律动条与内嵌 Up Next 队列）、居中悬浮液态玻璃导航胶囊、右滑设置抽屉与全屏播放页；支持 6 套精选强调色与封面动态取色切换。
+- **iOS 聆听界面**：一体化深色编辑部首页（`6pt` 封套舞台、9 柱节拍律动条与内嵌 Up Next 队列）、居中悬浮液态玻璃导航胶囊与全屏播放页，采用深色外观和封面动态强调色。
 - **音乐搜索**：一个搜索框查询网易云结果，保留原页面遮罩交互；QQ、酷狗等其他音源暂时隐藏并停用，已有收藏仍保留。
-- **iOS 输入法兼容**：搜索框自动处理首次键盘显示后的重新聚焦，无需在设置中手动开启；组合输入期间不触发自动搜索。第三方输入法需先在系统键盘设置中启用。
+- **iOS 输入法兼容**：当前源码中，搜索框在活跃窗口中获取焦点，键盘显示后不再强制收起、重新聚焦或重建输入视图；组合输入期间不触发自动搜索。第三方输入法需先在系统键盘设置中启用，真机兼容性仍需验证。
 - **iOS 桌面小组件**：中号「正在播放」小组件支持切换随机播放，按钮状态与 App 播放模式同步。
-- **封面与歌词**：播放页随封面取色，支持明暗外观、同步歌词与逐字高亮；缺少逐字时间时会明确标注合成效果。
-- **本地歌单**：用 SwiftData 保存收藏和歌曲信息，支持 JSON 导入、导出与重复歌曲去重。
+- **封面与歌词**：播放页随封面取色，提供同步歌词与逐字高亮；缺少逐字时间时会明确标注合成效果。
+- **本地歌单**：Apple 客户端用 SwiftData 保存收藏和歌曲信息；Mac 和 Android 保留 JSON 歌单备份入口。
 - **播放队列**：支持下一首播放、加入待播，以及随机、单曲循环、顺序播放和列表循环。
 - **Mac 随手播控**：状态栏选歌面板与顶部播放器共享播放、收藏状态，支持悬停展开、封面、歌词、进度和音量控制；取消收藏提供确认高亮与收起动画。
 - **最高音质优先**：网易云直连优先、ChKSz 兜底，从母带音质开始，缺少可用结果时逐级尝试 Hi-Res、无损、320K、128K，保持同一歌曲 ID。
-- **iOS 离线缓存**：Wi-Fi 下自动缓存正在播放与后续歌曲，蜂窝网络默认只播放已缓存歌曲；保留最高音质偏好，不设缓存容量上限，设置中可查看占用和清除缓存。
-- **Android 原生客户端**：Kotlin + Jetpack Compose + Media3，提供首页、搜索、资料库、全屏播放页、同步歌词、待播队列、定时关闭、音质选择与离线缓存；歌单备份与 iOS 使用同一格式，可跨端迁移。构建与签名见 [android/README.md](android/README.md)。
-- **歌单迁移**：粘贴网易云音乐的公开歌单链接或 ID，预览后按原顺序合并，自动跳过已收藏歌曲。
+- **iOS 离线缓存**：Wi-Fi 下自动缓存正在播放与后续歌曲，蜂窝网络只播放已缓存歌曲；从最高音质逐档回退，不设缓存容量上限。
+- **Android 原生客户端**：Kotlin + Jetpack Compose + Media3，提供首页、搜索、资料库、全屏播放页、同步歌词、待播队列、定时关闭、音质选择与离线缓存。构建与签名见 [android/README.md](android/README.md)。
+- **Mac 歌单迁移**：粘贴网易云音乐的公开歌单链接或 ID，预览后按原顺序合并，自动跳过已收藏歌曲。
 
 Sonar 没有开屏广告或内置社交页面。本地音乐完全离线读取；在线歌曲、封面和歌词来自第三方服务，可用性与实际播放音质取决于歌曲和音源；歌单备份保存歌曲信息，不包含音频文件。
 
 ## English overview
 
-Sonar is a native music player for **iOS 17+, macOS 14+, and Android 8.0+**. It supports offline local music playback (MP3, FLAC, M4A, WAV) with automatic ID3 metadata and synchronized LRC lyrics, as well as online querying through NetEase via ChKSz. QQ Music, Kugou, and other sources are temporarily hidden and disabled. Existing favorites and backups are preserved; tracks from disabled sources are marked unavailable and excluded from playback. It provides local playlists, JSON backup, synchronized lyrics, and playback queues. The Mac app combines a menu bar library with a notch player; displays without a notch use a top capsule. Both surfaces share playback and library state. The Android client is a separate native Kotlin/Compose implementation built around Media3, with its own library database and a backup format compatible with iOS.
+Sonar is a native music player for **iOS 17+, macOS 14+, and Android 8.0+**. It supports offline local music playback (MP3, FLAC, M4A, WAV) with automatic ID3 metadata and synchronized LRC lyrics, as well as online querying through NetEase and ChKSz. QQ Music, Kugou, and other sources are temporarily hidden and disabled. Existing favorites and backups are preserved; tracks from disabled sources are marked unavailable and excluded from playback. Sonar provides local playlists, synchronized lyrics, and playback queues. The Mac app combines a menu bar library with a notch player; displays without a notch use a top capsule. Both surfaces share playback and library state. The Android client is a separate native Kotlin/Compose implementation built around Media3. Mac and Android retain JSON backup controls.
 
-The current iOS source uses a unified editorial dark interface (`#161616` / `#0E0E0E`) with six selectable accent presets plus dynamic cover accent extraction. The home stage brings together the `SONAR / ON AIR` header, `6pt` sleeve artwork, Now Playing controls, a 2pt scrubber with a 9-bar beat meter, and an inline Up Next queue above a centered floating Liquid Glass navigation capsule (`ON AIR / LIBRARY`). The library, search overlay, swipe-in settings drawer, and full-screen player share the same visual language, while lyrics, queue management, quality selection, and IME-safe search remain accessible. The medium iOS Now Playing widget includes a shuffle button synchronized with the app. The screenshots below were captured on the iPhone 17 Pro Simulator prior to the latest editorial UI redesign.
+The current iOS source uses a unified editorial dark interface (`#161616` / `#0E0E0E`) with accents drawn from cover artwork. The home stage brings together the `SONAR / ON AIR` header, `6pt` sleeve artwork, Now Playing controls, a 2pt scrubber with a 9-bar beat meter, and an inline Up Next queue above the floating navigation bar. The third tab (`我的`) shows the installed version and lists cached songs, their qualities, and disk usage. iOS has no settings page, gear buttons, or custom swipe-in drawer. Playback uses the highest available quality, automatically caches on Wi-Fi, and plays cached tracks on cellular. The medium iOS Now Playing widget includes a shuffle button synchronized with the app. The screenshots show the current iOS source interface on an iPhone 18 Pro Simulator, including shuffle selected in the playback-mode menu.
 
-Public NetEase playlists can be imported from a share link or playlist ID, with a preview and deduplication before merging into the personal library. The native NetEase client provides artist and album browsing, lyrics, and direct playback; ChKSz provides song search and fallback services. Playback starts at master quality and falls back through Hi-Res, lossless, 320K, and 128K for the same song. The repository no longer ships any JavaScript/LX source scripts.
+On Mac, public NetEase playlists can be imported from a share link or playlist ID, with a preview and deduplication before merging into the personal library. The native NetEase client provides artist and album browsing, lyrics, and direct playback; ChKSz provides song search and fallback services. Playback starts at master quality and falls back through Hi-Res, lossless, 320K, and 128K for the same song. The repository no longer ships any JavaScript/LX source scripts.
 
-Source code is available under **GPL-3.0**, with separate notices for third-party code. Build both apps from `Sonar.xcodeproj`. Fastest install path: hand your AI assistant this line — "Read https://sonar.bobochang.cn/llms.txt and install Sonar for me" — which points to a machine-readable guide covering the macOS installer, source builds, verification, and credential boundaries. [GitHub Releases](https://github.com/can4hou6joeng4/Sonar/releases) provides official pre-built macOS packages (`SonarMac.dmg` & `SonarMac.zip`) and an unsigned iOS preview IPA. The IPA requires your own signing and provisioning; the Mac build is ad-hoc signed and not notarized. Public packages contain no personal API credentials or private LX scripts. ChKSz services require your own key configured during a source build; the native NetEase client accepts your own login cookie in Settings. Public packages include neither credential. Music availability and playback quality depend on third-party services; playlist backups contain metadata, not audio.
+Source code is available under **GPL-3.0**, with separate notices for third-party code. Build the Apple apps from `Sonar.xcodeproj`. [GitHub Releases](https://github.com/can4hou6joeng4/Sonar/releases) provides pre-built macOS packages (`SonarMac.dmg` and `SonarMac.zip`) and an older unsigned iOS preview IPA. The IPA requires your own signing and provisioning; the Mac build is ad-hoc signed and not notarized. A standard build of current iOS source bundles no credentials. Before opening the main app, first-run setup asks for any missing ChKSz key and NetEase `MUSIC_U` cookie and stores user input in the device Keychain. A personal build with both credentials already configured skips this step and must not be shared. Music availability and playback quality depend on third-party services; playlist backups contain metadata, not audio.
 
 ## 运行与安装
 
@@ -136,7 +136,9 @@ xattr -cr /Applications/SonarMac.app
 2. 在下载目录运行 `shasum -a 256 -c Sonar-1.0-build27-unsigned.ipa.sha256`，确认校验通过。
 3. 使用适用的个人签名工具签名 App 与内嵌 Widget，并按工具要求配置 Bundle ID、App Group 和描述文件，再安装到 iPhone。该 IPA 未签名，不能直接当作 App Store 安装包使用。
 
-v1.0.0-preview.5 的公开 IPA 不含个人 API 凭据或网易云登录 Cookie。可在设置中配置自己的网易云 Cookie；ChKSz 功能需要通过[构建环境变量](#播放解析凭据)配置自己的 Key 后重新构建。输入法兼容处理默认自动执行；第三方输入法须先在系统键盘设置中启用。自动兼容版本仍需在不同真机及签名工具组合下验证，第三方服务也可能影响在线功能。
+v1.0.0-preview.5 的公开 IPA 不含个人 API 凭据或网易云登录 Cookie。它仍使用旧版设置入口和构建注入；如需在首次打开时填写两项凭据，请[从当前源码打包](#自行打包-ipa)。第三方服务也可能影响在线功能。
+
+上述公开 IPA 仍会在键盘显示后自动重新聚焦。当前源码已移除此逻辑，避免主动打断输入会话；需重新构建安装后进行真机验证。
 
 ## 从源码构建
 
@@ -204,8 +206,11 @@ cd android
 使用仓库脚本生成未签名 IPA；通过 Xcode 安装到真机的签名配置见[运行 iOS App](#运行-ios-app)。
 
 ```sh
-# 常规设备包，包含 Widget 扩展
-./scripts/package-ios.sh --out=build/Sonar-local.ipa
+# 不含凭据、可分享，包含 Widget 扩展
+./scripts/package-ios.sh --out=build/Sonar-shareable.ipa
+
+# 仅限本人使用：现有本地配置必须提供两项凭据
+./scripts/package-ios.sh --personal --out=dist/private/Sonar-personal.ipa
 
 # VPhone 验证包，移除 Widget 扩展
 ./scripts/package-ios.sh --no-widget --out=build/Sonar-vphone.ipa
@@ -213,13 +218,13 @@ cd android
 
 默认包含 Widget。`--no-widget` 用于规避当前 VPhone 环境观察到的 WidgetKit 扩展崩溃，该包不提供桌面小组件；常规设备使用包含 Widget 的版本。
 
-两种产物均未签名，需使用个人签名工具签名后安装。包含 Widget 时，需同时处理 App 与扩展的签名，并保持 Bundle ID、App Group 与描述文件一致；具体安装方式以设备和工具的支持范围为准。若构建时注入了个人音源凭据，安装包也会包含这些值，请勿公开分发。
+产物均未签名，需签名后安装。包含 Widget 时，需同时处理 App 与扩展的签名，并保持 Bundle ID、App Group 与描述文件一致。默认包不读取本地构建凭据；只有显式使用 `--personal` 才注入现有本地配置，自用包可被解包读取，不能分发给他人。
 
 ## 数据与音源
 
 ### 本地资料库
 
-歌单与歌曲元数据保存在本机。iOS 设置中的「歌单备份」、Mac 面板设置和 Android 资料库支持 JSON 导入、导出；导入会追加新歌曲并跳过重复项。三端资料库独立，可用同一份 `sonar.personal-playlist` v1 备份手动迁移。
+歌单与歌曲元数据保存在本机。Mac 面板设置和 Android 资料库保留 `sonar.personal-playlist` v1 的 JSON 导入、导出；导入会追加新歌曲并跳过重复项。iOS 已移除这些入口，不会因此删除现有收藏、资料文件或已导出的备份。
 
 「我的收藏」与个人歌单右上角提供筛选与排序：可按歌手、按添加时间（全部 / 最近 7 天 / 最近 30 天 / 未记录时间）过滤，并按原有顺序、最新添加、最早添加、歌手或歌名排序。播放全部、随机播放、多选入队与移出均作用于当前筛选后的可见歌曲；远程歌单预览没有成员添加时间，只提供歌手与不依赖时间的排序，不伪造日期。iOS 的资料库为新条目记录添加时间，旧条目没有历史日期，会显示为「未记录时间」，升级时间不会被当作添加时间。歌词偏移仍按歌曲保存，但播放页不再显示调整控件。
 
@@ -229,23 +234,19 @@ Mac 资料库位于 `~/Library/Application Support/cn.bobochang.sonar.mac/Sonar.
 
 ### iOS 离线缓存与移动网络
 
-iOS 默认开启「自动缓存」和「蜂窝网络下仅播放已缓存歌曲」。Wi-Fi 下播放时，自动下载当前歌曲与队列接下来的最多 3 首，按所选音质解析整首音频；最高音质不可用时保留实际回退档位。蜂窝或断网时优先使用已有缓存，包括已缓存的较低音质版本；随机播放会从已缓存歌曲中挑选起点，曲目结束后自动跳过未缓存歌曲继续播放，整个队列都没有缓存时才停在当前曲目并提示，不继续取流。Wi-Fi 切到蜂窝时停止网络音频请求，缓存已完成则从原进度续播，否则暂停。
+iOS 保持「自动缓存」和「蜂窝网络下仅播放已缓存歌曲」开启。Wi-Fi 下播放时，自动下载当前歌曲与队列接下来的最多 3 首，从母带音质开始解析；最高音质不可用时保留实际回退档位。蜂窝或断网时优先使用已有缓存，包括已缓存的较低音质版本；随机播放会从已缓存歌曲中挑选起点，曲目结束后自动跳过未缓存歌曲继续播放，整个队列都没有缓存时才停在当前曲目并提示，不继续取流。Wi-Fi 切到蜂窝时停止网络音频请求，缓存已完成则从原进度续播，否则暂停。
 
 播放、下一首准备与整首缓存共用播放地址解析；同一歌曲和请求音质的并发解析会合并，成功回退到较低档位后也可复用最终结果，避免重复尝试整条音质阶梯。整首缓存最多同时推进四首，与「当前＋后 3 首」的预取窗口一致，仍为有界并发。
 
-缓存不设容量上限，也不自动淘汰已有歌曲；设备可用空间不足时暂停新增下载。可在「设置 → 离线缓存」查看数量与占用、关闭自动缓存或清除缓存。清除缓存不影响收藏、歌单和手动导入的本地音频。缓存音频不纳入歌单 JSON 备份或系统云备份。自动缓存随 App 运行与音频后台播放进行；系统挂起或结束 App 后不保证继续下载，也不会在退出后下载整份歌单。
-
-关闭「蜂窝网络下仅播放已缓存歌曲」后，未缓存歌曲会按所选音质在线播放；最高音质仍可能消耗较多流量。封面、歌词和搜索独立请求，缓存音频只消除音频取流开销。
+缓存不设容量上限，也不自动淘汰已有歌曲；设备可用空间不足时暂停新增下载。iOS 自用版和分享版均可在底部「我的」查看版本号、已缓存的歌曲、音质及音频占用；无需先收藏歌曲，也不提供手动删除或清空入口。缓存音频不纳入歌单 JSON 备份或系统云备份。自动缓存随 App 运行与音频后台播放进行；系统挂起或结束 App 后不保证继续下载。封面、歌词和搜索独立请求，缓存音频只消除音频取流开销。
 
 ### 播放解析凭据
 
-公开源码不包含个人音源凭据，未配置凭据也可以构建并管理本地资料库。ChKSz 功能需要配置自己的 Key；网易云直连功能可在设置中保存自己的登录 Cookie（存入本机钥匙串），可用音质取决于账号权益与服务返回结果。公开包不内置登录态，也不提供会员权益。可通过构建环境变量配置：
+当前 iOS 默认构建不包含凭据。进入首页前，只提示补齐缺失的项目：**ChKSz Key** 用于歌曲搜索和备用解析；**网易云 `MUSIC_U` Cookie** 用于直连查询和播放。用户输入仅在本机钥匙串保存；已有凭据无需重填。显式构建的自用包优先使用其中的凭据，缺项时才读取钥匙串。
 
-| 变量 | 用途 |
-| --- | --- |
-| `SONAR_CHKSZ_KEY` | ChKSz 的网易云歌曲与歌单接口凭据 |
+首次保存只检查格式，不验证账号、有效期或额度。查询和播放仍受服务实际授权限制；App 不提供会员权益，也没有应用内凭据更换入口。请只使用本人有权使用的凭据，不要在聊天、日志或仓库内发送明文。
 
-构建脚本生成 `BuildCredentials.json` 并打包到 App。该文件已被 Git 忽略；使用凭据应遵循相应服务的授权范围和使用条款。
+Mac 的本地构建仍可通过 `SONAR_CHKSZ_KEY` 提供自己的 Key，由构建脚本生成已被 Git 忽略的 `BuildCredentials.json`。
 
 Android 端还支持通过 `SONAR_NETEASE_COOKIE`、`SONAR_WY_TOKEN` 注入网易云登录态，生成仅存在于 `android/app/build/` 的 `build_credentials.json`。更推荐在应用内「设置 → 账号与音源」保存凭据：Android 会使用系统 Keystore 加密，且不会进入备份或日志。
 
@@ -254,9 +255,9 @@ Android 端还支持通过 `SONAR_NETEASE_COOKIE`、`SONAR_WY_TOKEN` 注入网�
 
 网易云使用 `/api/163_search`、`/api/163_lyric`、`/api/163_music`，并通过 `/api/163_playlist` 导入公开歌单。其他音源的请求在发出前被阻断，搜索失败时显示错误并支持重试。
 
-ChKSz 默认从母带音质开始，网易云按 `jymaster → hires → lossless → exhigh → standard` 请求。更新到此策略时，原来的首选音质会迁移为最高优先；之后手动选择其他音质仍可调整起点。搜索结果中的音质标记不限制播放解析的尝试档位。
+ChKSz 默认从母带音质开始，网易云按 `jymaster → hires → lossless → exhigh → standard` 请求。iOS 固定从母带开始，Mac 仍可选择起始档位；搜索结果中的音质标记不限制播放解析的尝试档位。
 
-在 iOS 设置或 Mac 状态栏面板的设置中选择「从其他播放器导入」，粘贴网易云公开歌单分享链接或输入歌单 ID，使用 ChKSz 的 [`/api/163_playlist`](https://api.chksz.com/docs/163_playlist.html)。QQ 歌单导入随音源暂时停用，酷狗歌单导入尚未提供。网易云普通长链接及通过 HTTP 跳转的官方短链接可用；无法识别的短链接可改用完整链接或 ID。
+在 Mac 状态栏面板的设置中选择「从其他播放器导入」，粘贴网易云公开歌单分享链接或输入歌单 ID，使用 ChKSz 的 [`/api/163_playlist`](https://api.chksz.com/docs/163_playlist.html)。QQ 歌单导入随音源暂时停用，酷狗歌单导入尚未提供。网易云普通长链接及通过 HTTP 跳转的官方短链接可用；无法识别的短链接可改用完整链接或 ID。
 
 导入前显示歌单名称、来源和歌曲数量，预览不会写入资料库。确认后按「音源＋歌曲 ID」去重并保留顺序，合并到个人歌单；不按歌名跨来源替换。一次最多读取 5,000 首；缺失或无效歌曲明确显示，部分结果需点击「导入已读取的歌曲」。服务失败或保存失败保留已有数据，未提供私密歌单登录或自动同步。
 

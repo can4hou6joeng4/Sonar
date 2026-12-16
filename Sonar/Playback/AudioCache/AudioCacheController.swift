@@ -1,22 +1,34 @@
 import Foundation
 import Observation
+import OSLog
 
-/// 播放服务与设置页共享的缓存入口，批次取消不会修改歌单或音质偏好。
 @MainActor
 @Observable
 final class AudioCacheController: PlaybackAudioCaching {
     private static let autoCacheKey = "sonar.audioCache.autoCacheEnabled"
     private static let cellularOnlyKey = "sonar.audioCache.cellularOnlyCached"
-
-    private(set) var totalBytes: Int64 = 0
-    private(set) var cachedCount = 0
-    private(set) var activeDownloads = 0
-    private(set) var lastError: String?
+    private static let logger = Logger(subsystem: "cn.bobochang.sonar", category: "AudioCache")
 
     var autoCacheEnabled: Bool {
+        get { storedAutoCacheEnabled }
+        set {
+            guard !usesFixedDefaults else { return }
+            storedAutoCacheEnabled = newValue
+        }
+    }
+
+    var cellularOnlyCached: Bool {
+        get { storedCellularOnlyCached }
+        set {
+            guard !usesFixedDefaults else { return }
+            storedCellularOnlyCached = newValue
+        }
+    }
+
+    private var storedAutoCacheEnabled: Bool {
         didSet {
-            defaults.set(autoCacheEnabled, forKey: Self.autoCacheKey)
-            guard oldValue != autoCacheEnabled else { return }
+            defaults.set(storedAutoCacheEnabled, forKey: Self.autoCacheKey)
+            guard oldValue != storedAutoCacheEnabled else { return }
             replaceRequestToken()
             // 新开启的批次也等待此前关闭/清空完成，旧取消不能杀掉新任务。
             let previous = mutationTask
@@ -26,13 +38,12 @@ final class AudioCacheController: PlaybackAudioCaching {
                 await downloader.cancelAll()
             }
             NotificationCenter.default.post(name: .sonarPlaybackDataPolicyDidChange, object: nil)
-            scheduleRefresh()
         }
     }
 
-    var cellularOnlyCached: Bool {
+    private var storedCellularOnlyCached: Bool {
         didSet {
-            defaults.set(cellularOnlyCached, forKey: Self.cellularOnlyKey)
+            defaults.set(storedCellularOnlyCached, forKey: Self.cellularOnlyKey)
             NotificationCenter.default.post(name: .sonarPlaybackDataPolicyDidChange, object: nil)
         }
     }
@@ -41,9 +52,7 @@ final class AudioCacheController: PlaybackAudioCaching {
     private let downloader: AudioCacheDownloader
     private let network: NetworkStatusMonitor
     private let defaults: UserDefaults
-    private var observers: [NSObjectProtocol] = []
-    private var refreshTask: Task<Void, Never>?
-    private var scheduledRefreshTask: Task<Void, Never>?
+    private let usesFixedDefaults: Bool
     private var mutationTask: Task<Void, Never>?
     private var requestToken = AudioCacheRequestToken()
     private var clearingCount = 0
@@ -53,25 +62,22 @@ final class AudioCacheController: PlaybackAudioCaching {
         store: AudioCacheStore,
         downloader: AudioCacheDownloader,
         network: NetworkStatusMonitor,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        usesFixedDefaults: Bool = false
     ) {
         self.store = store
         self.downloader = downloader
         self.network = network
         self.defaults = defaults
-        self.autoCacheEnabled = defaults.object(forKey: Self.autoCacheKey) as? Bool ?? true
-        self.cellularOnlyCached = defaults.object(forKey: Self.cellularOnlyKey) as? Bool ?? true
+        self.usesFixedDefaults = usesFixedDefaults
+        storedAutoCacheEnabled = usesFixedDefaults || (defaults.object(forKey: Self.autoCacheKey) as? Bool ?? true)
+        storedCellularOnlyCached = usesFixedDefaults || (defaults.object(forKey: Self.cellularOnlyKey) as? Bool ?? true)
         if !autoCacheEnabled { requestToken.cancel() }
-        installObservers()
-        refreshStats()
     }
 
     deinit {
         MainActor.assumeIsolated {
             requestToken.cancel()
-            for observer in observers { NotificationCenter.default.removeObserver(observer) }
-            refreshTask?.cancel()
-            scheduledRefreshTask?.cancel()
         }
     }
 
@@ -93,9 +99,8 @@ final class AudioCacheController: PlaybackAudioCaching {
     func invalidateCachedAudio(for track: Track, url: URL) async {
         cacheRevision += 1
         do { try await store.invalidate(for: track, url: url) } catch {
-            // 存储层保留具体错误，由同一统计刷新入口展示。
+            Self.logger.error("cache_invalidation_failed code=\((error as NSError).code, privacy: .public)")
         }
-        refreshStats()
     }
 
     func cacheTracks(_ tracks: [Track], quality: Quality, priorityFirst: Bool) async {
@@ -109,7 +114,6 @@ final class AudioCacheController: PlaybackAudioCaching {
                 permission: token
             )
         }
-        scheduleRefresh()
     }
 
     func handleNetworkChange(isExpensive: Bool) async {
@@ -120,29 +124,6 @@ final class AudioCacheController: PlaybackAudioCaching {
         } else {
             await downloader.suspendForExpensiveNetwork()
         }
-        scheduleRefresh()
-    }
-
-    // MARK: - 设置页展示
-
-    var usageText: String {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        return "\(formatter.string(fromByteCount: totalBytes)) · \(cachedCount) 首"
-    }
-
-    var networkDescription: String {
-        guard network.isConnected else { return "未联网" }
-        if network.interfaceName == "cellular" { return "蜂窝网络" }
-        if network.isExpensive { return "按流量计费网络" }
-        if network.isConstrained { return "低数据模式" }
-        return network.interfaceName == "wired" ? "有线网络" : "Wi-Fi"
-    }
-
-    var downloadsText: String {
-        if let lastError, activeDownloads == 0 { return lastError }
-        if activeDownloads > 0 { return "正在缓存 \(activeDownloads) 首" }
-        return "Wi-Fi 下自动缓存正在播放与后续歌曲"
     }
 
     func clearCache() async {
@@ -156,7 +137,7 @@ final class AudioCacheController: PlaybackAudioCaching {
             await previous?.value
             await downloader.cancelAll()
             do { try await store.clear() } catch {
-                // 清空失败由存储层报告；已有文件继续计入占用。
+                Self.logger.error("cache_clear_failed code=\((error as NSError).code, privacy: .public)")
             }
         }
         mutationTask = operation
@@ -165,24 +146,6 @@ final class AudioCacheController: PlaybackAudioCaching {
         if clearingCount == 0 {
             replaceRequestToken()
             if autoCacheEnabled, network.allowsDownloads { await downloader.resume() }
-        }
-        refreshStats()
-    }
-
-    func refreshStats() {
-        refreshTask?.cancel()
-        refreshTask = Task { [weak self] in
-            guard let self else { return }
-            let bytes = await self.store.totalBytes()
-            let count = await self.store.count()
-            let active = await self.downloader.activeCount()
-            let downloadError = await self.downloader.lastErrorMessage()
-            let storageError = await self.store.lastErrorMessage()
-            guard !Task.isCancelled else { return }
-            self.totalBytes = bytes
-            self.cachedCount = count
-            self.activeDownloads = active
-            self.lastError = storageError ?? downloadError
         }
     }
 
@@ -194,22 +157,5 @@ final class AudioCacheController: PlaybackAudioCaching {
         requestToken.cancel()
         requestToken = AudioCacheRequestToken()
         if !autoCacheEnabled || clearingCount > 0 { requestToken.cancel() }
-    }
-
-    private func scheduleRefresh() {
-        scheduledRefreshTask?.cancel()
-        scheduledRefreshTask = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
-            self?.refreshStats()
-        }
-    }
-
-    private func installObservers() {
-        let center = NotificationCenter.default
-        for name in [Notification.Name.sonarAudioCacheDidChange, .sonarAudioCacheDownloadsDidChange] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.refreshStats() }
-            })
-        }
     }
 }

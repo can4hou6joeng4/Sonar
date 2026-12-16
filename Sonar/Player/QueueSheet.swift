@@ -189,7 +189,7 @@ struct QueueFace: View {
     }
 
     private var modeFooter: some View {
-        Button(action: cycleMode) {
+        PlaybackModeMenu(identifierPrefix: "queue-playback-mode") {
             Label(playbackService.playbackMode.title, systemImage: playbackService.playbackMode.systemImage)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(NCMDesignTokens.Player.secondaryInk)
@@ -203,7 +203,7 @@ struct QueueFace: View {
                 .frame(height: 0.5)
         }
         .accessibilityLabel("播放模式，\(playbackService.playbackMode.title)")
-        .accessibilityHint("双击切换播放模式")
+        .accessibilityHint("单击选择播放模式")
         .accessibilityIdentifier("queue-playback-mode")
     }
 
@@ -470,11 +470,6 @@ struct QueueFace: View {
         }
         .foregroundStyle(NCMDesignTokens.Player.tertiaryInk)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    private func cycleMode() {
-        let mode = playbackService.playbackMode.next
-        playbackService.setPlaybackMode(mode)
     }
 }
 

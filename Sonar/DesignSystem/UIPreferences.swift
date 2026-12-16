@@ -17,30 +17,51 @@ extension EnvironmentValues {
 @Observable
 final class UIPlaybackPreferences {
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let usesFixedDefaults: Bool
 
     private static let miniLyricsKey = "miniLyricsEnabled"
     private static let motionKey = "appMotionEnabled"
     private static let coverAccentKey = "coverAccentEnabled"
 
+    private var storedMiniLyricsEnabled: Bool
+    private var storedMotionEnabled: Bool
+    private var storedCoverAccentEnabled: Bool
+
     var miniLyricsEnabled: Bool {
-        didSet { defaults.set(miniLyricsEnabled, forKey: Self.miniLyricsKey) }
+        get { storedMiniLyricsEnabled }
+        set {
+            guard !usesFixedDefaults else { return }
+            storedMiniLyricsEnabled = newValue
+            defaults.set(newValue, forKey: Self.miniLyricsKey)
+        }
     }
 
     var motionEnabled: Bool {
-        didSet { defaults.set(motionEnabled, forKey: Self.motionKey) }
+        get { storedMotionEnabled }
+        set {
+            guard !usesFixedDefaults else { return }
+            storedMotionEnabled = newValue
+            defaults.set(newValue, forKey: Self.motionKey)
+        }
     }
 
     var coverAccentEnabled: Bool {
-        didSet { defaults.set(coverAccentEnabled, forKey: Self.coverAccentKey) }
+        get { storedCoverAccentEnabled }
+        set {
+            guard !usesFixedDefaults else { return }
+            storedCoverAccentEnabled = newValue
+            defaults.set(newValue, forKey: Self.coverAccentKey)
+        }
     }
 
     // 音质偏好归 PlaybackService：只有它能拿这个值去重新解析播放地址，
     // 放在这里会变成一份没人执行的副本。
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, usesFixedDefaults: Bool = false) {
         self.defaults = defaults
-        miniLyricsEnabled = defaults.object(forKey: Self.miniLyricsKey) as? Bool ?? true
-        motionEnabled = defaults.object(forKey: Self.motionKey) as? Bool ?? true
-        coverAccentEnabled = defaults.object(forKey: Self.coverAccentKey) as? Bool ?? true
+        self.usesFixedDefaults = usesFixedDefaults
+        storedMiniLyricsEnabled = usesFixedDefaults || (defaults.object(forKey: Self.miniLyricsKey) as? Bool ?? true)
+        storedMotionEnabled = usesFixedDefaults || (defaults.object(forKey: Self.motionKey) as? Bool ?? true)
+        storedCoverAccentEnabled = usesFixedDefaults || (defaults.object(forKey: Self.coverAccentKey) as? Bool ?? true)
     }
 }

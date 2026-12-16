@@ -173,11 +173,16 @@ public final class PlaybackService {
     public private(set) var playbackRequested = false
     /// 用户选定的音质**上限**：解析器从这一档起逐级下降，所以它是起点而不是锁死值。
     public private(set) var preferredQuality: Quality {
-        didSet { defaults.set(preferredQuality.rawValue, forKey: Self.preferredQualityKey) }
+        didSet {
+            if !usesFixedQuality {
+                defaults.set(preferredQuality.rawValue, forKey: Self.preferredQualityKey)
+            }
+        }
     }
     private let player: AVPlayer
     private let resolver: PlaybackURLResolving
     private let defaults: UserDefaults
+    private let usesFixedQuality: Bool
     private var intentRevision = 0
     private let autoplaySkipDelay: @Sendable () async throws -> Void
     private let recoveryDelay: @Sendable () async throws -> Void
@@ -292,7 +297,8 @@ public final class PlaybackService {
         },
         bufferingTimeout: Duration = .seconds(20),
         audioCache: (any PlaybackAudioCaching)? = nil,
-        networkStatus: (any PlaybackNetworkStatus)? = nil
+        networkStatus: (any PlaybackNetworkStatus)? = nil,
+        usesFixedQuality: Bool = false
     ) {
         self.player = player ?? Self.makePlayer()
         let player = self.player
@@ -309,6 +315,7 @@ public final class PlaybackService {
         #endif
         self.resolver = resolver
         self.defaults = defaults
+        self.usesFixedQuality = usesFixedQuality
         self.recoveryDelay = recoveryDelay
         self.bufferingTimeout = bufferingTimeout
         self.autoplaySkipDelay = autoplaySkipDelay
@@ -319,9 +326,9 @@ public final class PlaybackService {
             .flatMap(PlaybackMode.init(rawValue:)) ?? .sequence
         playbackMode = restoredMode
         queue = PlaybackQueue(randomIndex: randomIndex)
-        // Apply highest-first once when upgrading; subsequent manual choices remain explicit.
-        let migrateQuality = defaults.integer(forKey: Self.qualityPolicyVersionKey) < Self.qualityPolicyVersion
-        preferredQuality = migrateQuality ? .master : defaults.string(forKey: Self.preferredQualityKey)
+        let migrateQuality = !usesFixedQuality
+            && defaults.integer(forKey: Self.qualityPolicyVersionKey) < Self.qualityPolicyVersion
+        preferredQuality = usesFixedQuality || migrateQuality ? .master : defaults.string(forKey: Self.preferredQualityKey)
             .flatMap(Quality.init(rawValue:)) ?? .master
         if migrateQuality {
             defaults.set(preferredQuality.rawValue, forKey: Self.preferredQualityKey)
@@ -925,6 +932,7 @@ public final class PlaybackService {
 
     public func setPreferredQuality(_ quality: Quality) async -> QualityChange {
         guard preferredQuality != quality else { return .unchanged }
+        guard !usesFixedQuality else { return .failed("音质固定为最高可用档位") }
         preferredQuality = quality
         discardUpcoming()
         activeURLResolutionTask?.cancel()

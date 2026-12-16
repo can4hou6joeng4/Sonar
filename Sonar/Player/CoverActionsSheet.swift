@@ -19,7 +19,6 @@ struct CoverActionsSheet: View {
     let playlistAction: PersonalPlaylistActionPresentation
     let onAddToQueue: () -> Void
     let onToggleCollection: () -> Void
-    let onSelectQuality: () -> Void
     var onShareLyricsCard: (() -> Void)? = nil
 
     @Environment(PlaybackService.self) private var playbackService
@@ -80,15 +79,6 @@ struct CoverActionsSheet: View {
                             onShareLyricsCard()
                         }
                     }
-                    actionRow(
-                        icon: "waveform.badge.magnifyingglass",
-                        title: "切换播放音质",
-                        subtitle: "选择当前歌曲的其他可用音质",
-                        identifier: "player-cover-quality"
-                    ) {
-                        onSelectQuality()
-                    }
-                    .disabled(!track.source.isEnabled)
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 20)

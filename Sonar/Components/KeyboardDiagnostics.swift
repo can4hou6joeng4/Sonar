@@ -5,26 +5,13 @@ import UIKit
 /// 第三方输入法（微信输入法等）在首次呼出键盘时可能连不上键盘宿主，
 /// 表现为键盘可见但按键无响应，切到其他应用再回来才恢复。
 ///
-/// 这里集中记录键盘生命周期与输入事件，并提供搜索框的兼容策略。
+/// 这里仅记录键盘生命周期与输入事件，不修改输入模式或重建输入会话。
 /// 事件只写入系统日志（Console / `log stream`），不保留内存副本。
 @MainActor
 final class KeyboardDiagnostics {
-    /// 键盘弹出后的兼容处理方式。设置入口已移除，当前固定使用 `.refocus`
-    /// （等价于切后台再回来）；其余两项保留用于临时排查。
-    enum RepairMode {
-        /// 不处理，仅记录事件。
-        case off
-        /// 调用 `reloadInputViews()` 重建输入视图。
-        case reload
-        /// 取消并重新获取焦点。
-        case refocus
-    }
-
     static let shared = KeyboardDiagnostics()
 
     private static let logger = Logger(subsystem: "cn.bobochang.sonar", category: "keyboard")
-
-    static var currentRepairMode: RepairMode { .refocus }
 
     private var isObserving = false
     private var observers: [NSObjectProtocol] = []

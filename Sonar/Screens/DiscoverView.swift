@@ -31,13 +31,9 @@ private struct LowfreqHomeMeter: View {
 }
 
 struct DiscoverView: View {
-    let isActive: Bool
     let showsSpotlight: Bool
     let onShowCollection: () -> Void
     let onOpenSearch: () -> Void
-    let onOpenSettings: () -> Void
-    let onSettingsDragChanged: (DragGesture.Value) -> Void
-    let onSettingsDragEnded: (DragGesture.Value) -> Void
 
     @Environment(PlaybackService.self) private var playbackService
     @Environment(ToastCenter.self) private var toastCenter
@@ -50,21 +46,13 @@ struct DiscoverView: View {
     @State private var selectedTrackForActions: Track?
 
     init(
-        isActive: Bool,
         showsSpotlight: Bool = true,
         onOpenSearch: @escaping () -> Void = {},
-        onOpenSettings: @escaping () -> Void = {},
-        onShowCollection: @escaping () -> Void = {},
-        onSettingsDragChanged: @escaping (DragGesture.Value) -> Void = { _ in },
-        onSettingsDragEnded: @escaping (DragGesture.Value) -> Void = { _ in }
+        onShowCollection: @escaping () -> Void = {}
     ) {
-        self.isActive = isActive
         self.showsSpotlight = showsSpotlight
         self.onShowCollection = onShowCollection
         self.onOpenSearch = onOpenSearch
-        self.onOpenSettings = onOpenSettings
-        self.onSettingsDragChanged = onSettingsDragChanged
-        self.onSettingsDragEnded = onSettingsDragEnded
     }
 
     private var personalPlaylist: Playlist? {
@@ -80,12 +68,6 @@ struct DiscoverView: View {
         homeContent(playlist: playlist, tracks: tracks)
         .bottomChromeInset()
         .background(scheme.appSurface.ignoresSafeArea())
-        .rootSettingsDrawerGesture(
-            isEnabled: isActive,
-            onOpen: onOpenSettings,
-            onChanged: onSettingsDragChanged,
-            onEnded: onSettingsDragEnded
-        )
         .toolbar(.hidden, for: .navigationBar)
         .confirmationDialog(
             selectedTrackForActions?.title ?? "歌曲操作",
@@ -152,12 +134,6 @@ struct DiscoverView: View {
             .buttonStyle(.circleIcon(diameter: 38))
             .accessibilityLabel("搜索")
             .accessibilityIdentifier("home-search-button")
-            Button(action: onOpenSettings) {
-                Image(systemName: "gearshape").font(.system(size: 20)).frame(width: 44, height: 44)
-            }
-            .buttonStyle(.circleIcon(diameter: 38))
-            .accessibilityLabel("设置")
-            .accessibilityIdentifier("home-settings-button")
         }
         .foregroundStyle(showsSpotlight ? .white : scheme.onSurface)
         .padding(.horizontal, 22)
@@ -229,27 +205,17 @@ struct DiscoverView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                // 1. 一体化顶栏：左菜单 + 品牌，右频道状态 + 搜索
                 HStack(alignment: .center, spacing: 12) {
-                    Button(action: onOpenSettings) {
-                        HStack(spacing: 10) {
-                            Image(systemName: "line.3.horizontal")
-                                .font(.system(size: 15, weight: .medium))
-                                .foregroundStyle(mute)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("SONAR")
-                                    .font(.system(size: 17, weight: .bold))
-                                    .tracking(-0.3)
-                                    .foregroundStyle(ink)
-                                Text("94.1 FM · LOSSLESS")
-                                    .font(.system(size: 10, weight: .regular, design: .monospaced))
-                                    .tracking(0.5)
-                                    .foregroundStyle(mute)
-                            }
-                        }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("SONAR")
+                            .font(.system(size: 17, weight: .bold))
+                            .tracking(-0.3)
+                            .foregroundStyle(ink)
+                        Text("94.1 FM · LOSSLESS")
+                            .font(.system(size: 10, weight: .regular, design: .monospaced))
+                            .tracking(0.5)
+                            .foregroundStyle(mute)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("打开设置")
 
                     Spacer(minLength: 8)
 
@@ -283,6 +249,7 @@ struct DiscoverView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("搜索音乐")
+                    .accessibilityIdentifier("home-search-button")
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 18)

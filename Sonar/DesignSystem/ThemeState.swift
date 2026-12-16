@@ -72,9 +72,6 @@ enum ThemeSeedPreset: String, CaseIterable, Identifiable, Sendable {
         case .cyan: "#6EC4D8"
         }
     }
-
-    /// LOWFREQ 精选配色（用于设置页快速切换）。
-    static let featured: [ThemeSeedPreset] = [.orange, .amber, .pink, .green, .red, .blue]
 }
 
 enum ThemeSeedSource: String, CaseIterable, Identifiable, Sendable {
@@ -91,31 +88,53 @@ final class SonarThemeState {
     static let fallbackHex = M3Scheme.fallbackSeedHex
 
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let usesFixedDefaults: Bool
     @ObservationIgnored private static let appearanceKey = "appearanceMode"
     @ObservationIgnored private static let seedSourceKey = "themeSeedSource"
     @ObservationIgnored private static let seedPresetKey = "themeSeedPreset"
 
+    private var storedAppearanceMode: AppearanceMode
+    private var storedSeedSource: ThemeSeedSource
+    private var storedSelectedPreset: ThemeSeedPreset
+
     var appearanceMode: AppearanceMode {
-        didSet { defaults.set(appearanceMode.rawValue, forKey: Self.appearanceKey) }
+        get { storedAppearanceMode }
+        set {
+            guard !usesFixedDefaults else { return }
+            storedAppearanceMode = newValue
+            defaults.set(newValue.rawValue, forKey: Self.appearanceKey)
+        }
     }
 
     var seedSource: ThemeSeedSource {
-        didSet { defaults.set(seedSource.rawValue, forKey: Self.seedSourceKey) }
+        get { storedSeedSource }
+        set {
+            guard !usesFixedDefaults else { return }
+            storedSeedSource = newValue
+            defaults.set(newValue.rawValue, forKey: Self.seedSourceKey)
+        }
     }
 
     var selectedPreset: ThemeSeedPreset {
-        didSet { defaults.set(selectedPreset.rawValue, forKey: Self.seedPresetKey) }
+        get { storedSelectedPreset }
+        set {
+            guard !usesFixedDefaults else { return }
+            storedSelectedPreset = newValue
+            defaults.set(newValue.rawValue, forKey: Self.seedPresetKey)
+        }
     }
 
     private(set) var artworkSeedHex: String?
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, usesFixedDefaults: Bool = false) {
         self.defaults = defaults
-        appearanceMode = defaults.string(forKey: Self.appearanceKey)
+        self.usesFixedDefaults = usesFixedDefaults
+        let storedDefaults = usesFixedDefaults ? nil : defaults
+        storedAppearanceMode = storedDefaults?.string(forKey: Self.appearanceKey)
             .flatMap(AppearanceMode.init(rawValue:)) ?? .dark
-        seedSource = defaults.string(forKey: Self.seedSourceKey)
+        storedSeedSource = storedDefaults?.string(forKey: Self.seedSourceKey)
             .flatMap(ThemeSeedSource.init(rawValue:)) ?? .artwork
-        selectedPreset = defaults.string(forKey: Self.seedPresetKey)
+        storedSelectedPreset = storedDefaults?.string(forKey: Self.seedPresetKey)
             .flatMap(ThemeSeedPreset.init(rawValue:)) ?? .orange
     }
 

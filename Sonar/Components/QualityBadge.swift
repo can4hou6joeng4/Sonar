@@ -43,6 +43,16 @@ extension Quality {
         case .standard: "128K"
         }
     }
+
+    var shortBadge: String {
+        switch self {
+        case .master: "MASTER"
+        case .hiRes: "HI-RES"
+        case .lossless: "FLAC"
+        case .high: "320K"
+        case .standard: "128K"
+        }
+    }
 }
 
 extension Track {

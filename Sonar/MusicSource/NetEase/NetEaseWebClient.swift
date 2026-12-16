@@ -6,7 +6,7 @@ import Security
 /// 设计前提：接口走 `music.163.com` 的 legacy `/api/` 端点，只需要登录 Cookie `MUSIC_U`，
 /// 不需要 eapi 加密。所有请求都带同一个 UA / Referer，避免风控命中。
 ///
-/// Cookie 取值顺序：Keychain → UserDefaults（调试用）→ 环境变量。
+/// iOS 优先读取包内登录态，否则使用设备钥匙串；macOS 保留原有读取顺序。
 public struct NetEaseCookieStore: Sendable {
     public static let keychainService = "cn.bobochang.sonar.netease"
     public static let keychainAccount = "MUSIC_U"
@@ -18,6 +18,9 @@ public struct NetEaseCookieStore: Sendable {
     public init() {}
 
     public var cookie: String? {
+        #if os(iOS)
+        return try? configuredCookie()
+        #else
         if UserDefaults.standard.bool(forKey: Self.preferBundledKey), let bundled = Self.bundledToken() {
             return bundled
         }
@@ -31,7 +34,17 @@ public struct NetEaseCookieStore: Sendable {
             return value
         }
         return Self.bundledToken()
+        #endif
     }
+
+    #if os(iOS)
+    func configuredCookie() throws -> String? {
+        if let bundled = Self.normalized(try BuildCredentialStore.bundledValue("wyToken")) {
+            return bundled
+        }
+        return Self.normalized(try DeviceCredentialKeychain.read(service: Self.keychainService, account: Self.keychainAccount))
+    }
+    #endif
 
     /// 构建产物里随包携带的备用登录态（`BuildCredentials.json` 的 `wyToken`）。
     /// 优先级最低：用户在设置页保存的 Cookie 永远覆盖它。
@@ -47,6 +60,16 @@ public struct NetEaseCookieStore: Sendable {
 
     /// 允许用户直接粘贴整段 Cookie，这里只取出 MUSIC_U 的值。
     public func save(_ raw: String?) throws {
+        #if os(iOS)
+        guard let raw else {
+            try DeviceCredentialKeychain.delete(service: Self.keychainService, account: Self.keychainAccount)
+            return
+        }
+        guard let value = Self.normalized(raw) else {
+            throw FirstLaunchCredentialStore.Failure.invalidNetEaseCookie
+        }
+        try DeviceCredentialKeychain.write(value, service: Self.keychainService, account: Self.keychainAccount)
+        #else
         let value = Self.normalized(raw)
         let base: [CFString: Any] = [
             kSecClass: kSecClassGenericPassword,
@@ -62,12 +85,39 @@ public struct NetEaseCookieStore: Sendable {
         guard status == errSecSuccess else {
             throw NSError(domain: NSOSStatusErrorDomain, code: Int(status))
         }
+        #endif
     }
 
     public static func normalized(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
+        #if os(iOS)
+        guard trimmed.utf8.count <= 16_384,
+              !trimmed.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return nil }
+        let values = trimmed.split(separator: ";").compactMap { component -> String? in
+            let pair = component.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard pair.count == 2, pair[0].trimmingCharacters(in: .whitespaces) == "MUSIC_U" else { return nil }
+            return pair[1].trimmingCharacters(in: .whitespaces)
+        }
+        let candidate: String
+        if values.count == 1, let value = values.first {
+            candidate = value
+        } else {
+            guard values.isEmpty, !trimmed.contains(";") else { return nil }
+            candidate = trimmed
+        }
+        if let padding = candidate.firstIndex(of: "=") {
+            guard padding != candidate.startIndex,
+                  candidate[padding...].allSatisfy({ $0 == "=" }) else { return nil }
+        }
+        guard !candidate.isEmpty, candidate.unicodeScalars.allSatisfy({ scalar in
+            let value = scalar.value
+            return value == 0x21 || (0x23...0x2B).contains(value) || (0x2D...0x3A).contains(value)
+                || (0x3C...0x5B).contains(value) || (0x5D...0x7E).contains(value)
+        }) else { return nil }
+        return candidate
+        #else
         if let range = trimmed.range(of: "MUSIC_U=") {
             let rest = trimmed[range.upperBound...]
             let end = rest.firstIndex(of: ";") ?? rest.endIndex
@@ -75,6 +125,7 @@ public struct NetEaseCookieStore: Sendable {
             return value.isEmpty ? nil : value
         }
         return trimmed
+        #endif
     }
 
     private static func readKeychain() -> String? {
