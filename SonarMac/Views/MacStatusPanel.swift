@@ -35,6 +35,7 @@ struct MacStatusPanel: View {
 
     @Bindable var model: MacAppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     @State private var search: SearchViewModel
     @State private var tab: MusicTab?
     @State private var showsSettings = false
@@ -50,6 +51,7 @@ struct MacStatusPanel: View {
     }
 
     private var playback: PlaybackService { model.playback }
+    private var brandAccent: Color { MacAppModel.brandAccent(for: colorScheme) }
     private var tracks: [Track] {
         switch tab {
         case .favorites: model.libraryTracks
@@ -75,7 +77,13 @@ struct MacStatusPanel: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Label("Sonar", systemImage: "waveform").font(.headline)
+                Label {
+                    Text("Sonar")
+                } icon: {
+                    Image(systemName: "waveform")
+                        .foregroundStyle(brandAccent)
+                }
+                .font(.headline)
                 Spacer()
                 Button { model.showNotch() } label: { Image(systemName: "macbook") }
                     .help(model.notchEnabled ? "展开灵动岛" : "启用并展开灵动岛")
@@ -201,11 +209,13 @@ struct MacStatusPanel: View {
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         Spacer(minLength: 0)
                         if let track = playback.queue.current {
+                            let favorite = model.isFavorite(track)
                             Button { toggleFavorite(track) } label: {
-                                Image(systemName: model.isFavorite(track) ? "heart.fill" : "heart")
+                                Image(systemName: favorite ? "heart.fill" : "heart")
+                                    .foregroundStyle(favorite ? brandAccent : Color.secondary)
                             }.buttonStyle(.plain)
-                                .help(model.isFavorite(track) ? "取消收藏当前歌曲" : "收藏当前歌曲")
-                                .accessibilityLabel(model.isFavorite(track) ? "取消收藏当前歌曲" : "收藏当前歌曲")
+                                .help(favorite ? "取消收藏当前歌曲" : "收藏当前歌曲")
+                                .accessibilityLabel(favorite ? "取消收藏当前歌曲" : "收藏当前歌曲")
                                 .disabled(model.library == nil || removalFeedback[track.musicID] != nil)
                         }
                         browseButtons
@@ -818,11 +828,13 @@ private struct PanelSongRow: View {
     let wasRemoved: Bool
     let onPlay: () -> Void
     let onToggleFavorite: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     private var isDown: Bool { !track.isPlayable }
     private var unplayable: Bool { isDown || !track.source.isEnabled }
     private var isCurrent: Bool { playback.queue.current?.musicID == track.musicID }
     private var isFavorite: Bool { model.isFavorite(track) }
+    private var brandAccent: Color { MacAppModel.brandAccent(for: colorScheme) }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -848,6 +860,7 @@ private struct PanelSongRow: View {
                     Text(track.title)
                         .lineLimit(1)
                         .fontWeight(isCurrent ? .semibold : .regular)
+                        .foregroundStyle(isCurrent ? brandAccent : Color.primary)
                     meta
                 }
                 Spacer(minLength: 0)
@@ -877,6 +890,7 @@ private struct PanelSongRow: View {
     private var favoriteButton: some View {
         Button(action: onToggleFavorite) {
             Image(systemName: isFavorite ? "heart.fill" : "heart")
+                .foregroundStyle(isFavorite ? brandAccent : Color.secondary)
         }
         .buttonStyle(.plain)
         .help(isFavorite ? "取消收藏 \(track.title)" : "收藏 \(track.title)")

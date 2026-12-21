@@ -1,11 +1,23 @@
 import AppKit
 import Observation
 import SwiftData
+import SwiftUI
 import UniformTypeIdentifiers
 
 /// Process-owned services. Every window and the notch use this same player and store.
 @MainActor @Observable
 final class MacAppModel {
+    static let defaultAccentHex = NCMDesignTokens.Palette.dark.accent
+    static let defaultAccentColor = Color(red: 0xE8 / 255.0, green: 0xA7 / 255.0, blue: 0x7A / 255.0)
+    static let lightBrandAccentColor = Color(red: 0xC8 / 255.0, green: 0x6D / 255.0, blue: 0x3B / 255.0)
+
+    static func brandAccent(for colorScheme: ColorScheme) -> Color {
+        if colorScheme == .dark {
+            return Color(hex: NCMDesignTokens.Palette.dark.accent) ?? defaultAccentColor
+        }
+        return Color(hex: NCMDesignTokens.Palette.light.accent) ?? lightBrandAccentColor
+    }
+
     let runtime: SourceRuntime
     let onlinePlaylistImporter: OnlinePlaylistImportService
     let playback: PlaybackService
@@ -16,9 +28,14 @@ final class MacAppModel {
     private(set) var recentTracks: [Track] = []
     private(set) var lyrics: LyricsDocument?
     private(set) var artwork: NSImage?
+    private(set) var accentHex: String = MacAppModel.defaultAccentHex
     private(set) var libraryFailed = false
     var errorMessage: String?
     var notice: String?
+
+    var accentColor: Color {
+        Color(hex: accentHex) ?? Self.defaultAccentColor
+    }
     var playbackActionTitle: String {
         if playback.state == .loading && playback.playbackRequested { return "取消加载" }
         if case .failed = playback.state { return "重试播放" }
@@ -256,6 +273,7 @@ final class MacAppModel {
             observedTrackID = track?.musicID
             recordedTrackID = nil
             artwork = nil
+            accentHex = Self.defaultAccentHex
             lyrics = nil
             playback.updateNowPlayingArtwork(nil)
             detailTask?.cancel()
@@ -266,6 +284,7 @@ final class MacAppModel {
                     async let info = self.runtime.lyric(track)
                     if let image = try? await image, !Task.isCancelled, self.observedTrackID == track.musicID {
                         self.artwork = image
+                        self.accentHex = ArtworkPalette.accentHex(from: image) ?? Self.defaultAccentHex
                         self.playback.updateNowPlayingArtwork(image)
                     }
                     if let info = try? await info, !Task.isCancelled, self.observedTrackID == track.musicID {

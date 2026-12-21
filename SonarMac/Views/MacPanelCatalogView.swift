@@ -50,10 +50,12 @@ struct MacCompactTrackRow: View {
     let model: MacAppModel
     var isCurrent = false
     let action: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     private var isRemoved: Bool { !track.isPlayable }
     private var isDisabledSource: Bool { !track.source.isEnabled }
     private var unplayable: Bool { isRemoved || isDisabledSource }
+    private var brandAccent: Color { MacAppModel.brandAccent(for: colorScheme) }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -64,6 +66,7 @@ struct MacCompactTrackRow: View {
                         Text(track.title)
                             .lineLimit(1)
                             .fontWeight(isCurrent ? .semibold : .regular)
+                            .foregroundStyle(isCurrent ? brandAccent : Color.primary)
                         Text("\(track.artist) · \(track.source.displayName)")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
@@ -83,12 +86,14 @@ struct MacCompactTrackRow: View {
             } else if isDisabledSource {
                 MacStatusBadge(title: "不可用")
             } else {
+                let favorite = model.isFavorite(track)
                 Button { model.toggleFavorite(track) } label: {
-                    Image(systemName: model.isFavorite(track) ? "heart.fill" : "heart")
+                    Image(systemName: favorite ? "heart.fill" : "heart")
+                        .foregroundStyle(favorite ? brandAccent : Color.secondary)
                 }
                 .buttonStyle(.plain)
-                .help(model.isFavorite(track) ? "取消收藏 \(track.title)" : "收藏 \(track.title)")
-                .accessibilityLabel(model.isFavorite(track) ? "取消收藏 \(track.title)" : "收藏 \(track.title)")
+                .help(favorite ? "取消收藏 \(track.title)" : "收藏 \(track.title)")
+                .accessibilityLabel(favorite ? "取消收藏 \(track.title)" : "收藏 \(track.title)")
                 .disabled(model.library == nil)
             }
         }

@@ -5,8 +5,25 @@ struct NotchPlayerView: View {
     let controller: NotchWindowController
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private static let warmInk = Color(hex: NCMDesignTokens.Palette.dark.ink)
+        ?? Color(red: 0xF1 / 255.0, green: 0xEE / 255.0, blue: 0xE8 / 255.0)
+    private static let coverTop = Color(hex: "#1C1B1A")
+        ?? Color(red: 0x1C / 255.0, green: 0x1B / 255.0, blue: 0x1A / 255.0)
+    private static let coverBottom = Color(hex: "#0E0E0E")
+        ?? Color(red: 0x0E / 255.0, green: 0x0E / 255.0, blue: 0x0E / 255.0)
+
     private var playback: PlaybackService { model.playback }
     private var track: Track? { playback.queue.current }
+    private var accent: Color { model.accentColor }
+
+    private var containerShape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: controller.geometry.hasNotch ? 8 : 18,
+            bottomLeadingRadius: controller.expanded ? 28 : 18,
+            bottomTrailingRadius: controller.expanded ? 28 : 18,
+            topTrailingRadius: controller.geometry.hasNotch ? 8 : 18
+        )
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -14,17 +31,39 @@ struct NotchPlayerView: View {
             if controller.expanded { expandedContent }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(.black, in: UnevenRoundedRectangle(
-            topLeadingRadius: controller.geometry.hasNotch ? 8 : 18,
-            bottomLeadingRadius: controller.expanded ? 28 : 18,
-            bottomTrailingRadius: controller.expanded ? 28 : 18,
-            topTrailingRadius: controller.geometry.hasNotch ? 8 : 18))
-        .foregroundStyle(.white)
-        .tint(.white)
+        .background {
+            ZStack {
+                Color.black
+                if controller.expanded {
+                    RadialGradient(
+                        colors: [accent.opacity(0.11), .clear],
+                        center: UnitPoint(x: 0.5, y: 0.68),
+                        startRadius: 10,
+                        endRadius: 220
+                    )
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .clear, location: 0.0),
+                                .init(color: .clear, location: 0.16),
+                                .init(color: .black, location: 0.42),
+                                .init(color: .black, location: 1.0)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                    )
+                }
+            }
+            .clipShape(containerShape)
+        }
+        .foregroundStyle(Self.warmInk)
+        .tint(accent)
         .preferredColorScheme(.dark)
         .ignoresSafeArea()
         .onHover(perform: controller.hover)
         .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: controller.expanded)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: model.accentHex)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sonar 刘海播放器")
     }
@@ -37,12 +76,12 @@ struct NotchPlayerView: View {
                 Text(controller.expanded ? "SONAR" : (track?.title ?? "SONAR"))
                     .font(.system(size: 10, weight: .semibold, design: .rounded))
                     .tracking(track == nil || controller.expanded ? 3 : 0)
-                    .lineLimit(1).foregroundStyle(.white.opacity(0.65))
+                    .lineLimit(1).foregroundStyle(Self.warmInk.opacity(0.68))
             } else {
                 Color.clear.frame(width: controller.geometry.centerGap)
             }
             Spacer(minLength: 8)
-            NotchEqualizer(playing: playback.state == .playing, reduceMotion: reduceMotion)
+            NotchEqualizer(playing: playback.state == .playing, reduceMotion: reduceMotion, accent: accent)
                 .frame(width: 24, height: 20)
         }
         .padding(.horizontal, 12)
@@ -60,26 +99,28 @@ struct NotchPlayerView: View {
                     Text(track?.title ?? "让音乐浮在手边")
                         .font(.system(size: 16, weight: .semibold)).lineLimit(1)
                     Text(track?.artist ?? "点击状态栏 Sonar 搜索或选择歌曲")
-                        .font(.system(size: 12)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+                        .font(.system(size: 12)).foregroundStyle(Self.warmInk.opacity(0.58)).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 Button { controller.togglePinned() } label: {
                     Image(systemName: controller.pinned ? "pin.fill" : "pin")
+                        .foregroundStyle(controller.pinned ? accent : Self.warmInk.opacity(0.75))
                 }.help(controller.pinned ? "取消固定，移开指针后收起" : "固定展开")
                     .accessibilityLabel(controller.pinned ? "取消固定播放器" : "固定播放器")
             }
             VStack(spacing: 2) {
-                MacSeekSlider(playback: playback, title: "刘海播放进度",
+                MacSeekSlider(playback: playback, title: "刘海播放进度", accentColor: accent,
                               onEditingChanged: controller.interactionChanged)
                 HStack {
                     Text(time(playback.elapsed))
                     Spacer()
                     Text(time(playback.duration))
-                }.font(.system(size: 10, design: .monospaced)).foregroundStyle(.white.opacity(0.45))
+                }.font(.system(size: 10, design: .monospaced)).foregroundStyle(Self.warmInk.opacity(0.48))
             }
             HStack(spacing: 28) {
                 Button { if let track { model.toggleFavorite(track) } } label: {
                     Image(systemName: isFavorite ? "heart.fill" : "heart")
+                        .foregroundStyle(isFavorite ? accent : Self.warmInk.opacity(0.85))
                 }.help(isFavorite ? "取消收藏当前歌曲" : "收藏到个人歌单")
                     .accessibilityLabel(isFavorite ? "取消收藏当前歌曲" : "收藏当前歌曲")
                     .disabled(track == nil || model.library == nil)
@@ -107,9 +148,9 @@ struct NotchPlayerView: View {
     @ViewBuilder private var footer: some View {
         if case .failed = playback.state {
             Button("暂时无法播放 · 点此重试") { Task { await playback.retryCurrent() } }
-                .font(.system(size: 11)).foregroundStyle(.orange)
+                .font(.system(size: 11)).foregroundStyle(accent)
         } else if let lyrics = model.lyrics, let index = lyrics.currentIndex(at: playback.elapsed), let line = lyrics.line(at: index) {
-            Text(line.text).font(.system(size: 11)).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+            Text(line.text).font(.system(size: 11)).foregroundStyle(Self.warmInk.opacity(0.60)).lineLimit(1)
         } else {
             HStack(spacing: 8) {
                 Image(systemName: "speaker.wave.1")
@@ -117,7 +158,7 @@ struct NotchPlayerView: View {
                        onEditingChanged: controller.interactionChanged)
                     .controlSize(.mini).accessibilityLabel("刘海音量")
                 Image(systemName: "speaker.wave.3")
-            }.font(.system(size: 9)).foregroundStyle(.white.opacity(0.4))
+            }.font(.system(size: 9)).foregroundStyle(Self.warmInk.opacity(0.45))
         }
     }
 
@@ -131,8 +172,13 @@ struct NotchPlayerView: View {
             Image(nsImage: image).resizable().scaledToFill()
         } else {
             ZStack {
-                LinearGradient(colors: [.cyan.opacity(0.6), .indigo.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                Image(systemName: "waveform").resizable().scaledToFit().padding(7)
+                LinearGradient(colors: [Self.coverTop, Self.coverBottom], startPoint: .topLeading, endPoint: .bottomTrailing)
+                RadialGradient(colors: [accent.opacity(0.22), .clear], center: .topLeading, startRadius: 0, endRadius: 48)
+                Image(systemName: "waveform")
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(accent.opacity(0.9))
+                    .padding(7)
             }
         }
     }
@@ -150,12 +196,13 @@ struct NotchPlayerView: View {
 private struct NotchEqualizer: View {
     let playing: Bool
     let reduceMotion: Bool
+    let accent: Color
     var body: some View {
         TimelineView(.animation(minimumInterval: 0.14, paused: !playing || reduceMotion)) { context in
             HStack(alignment: .center, spacing: 2) {
                 ForEach(0..<4) { index in
                     let phase = context.date.timeIntervalSinceReferenceDate * 5 + Double(index) * 1.4
-                    Capsule().fill(.cyan.opacity(playing ? 0.9 : 0.4))
+                    Capsule().fill(accent.opacity(playing ? 0.92 : 0.42))
                         .frame(width: 3, height: playing ? (reduceMotion ? 10 : 5 + 12 * abs(sin(phase))) : 4)
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)

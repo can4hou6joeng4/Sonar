@@ -5,11 +5,13 @@ import SwiftUI
 struct MacSeekSlider: View {
     let playback: PlaybackService
     var title = "播放进度"
+    var accentColor: Color? = nil
     var onEditingChanged: (Bool) -> Void = { _ in }
 
     var body: some View {
         MacSeekSliderControl(value: playback.elapsed, duration: playback.duration,
                              trackID: playback.queue.current?.musicID, title: title,
+                             accentColor: accentColor,
                              onEditingChanged: onEditingChanged) { value, trackID in
             Task { @MainActor in
                 guard playback.queue.current?.musicID == trackID else { return }
@@ -24,6 +26,7 @@ private struct MacSeekSliderControl: NSViewRepresentable {
     let duration: Double
     let trackID: String?
     let title: String
+    let accentColor: Color?
     let onEditingChanged: (Bool) -> Void
     let onCommit: (Double, String) -> Void
 
@@ -39,6 +42,7 @@ private struct MacSeekSliderControl: NSViewRepresentable {
     func updateNSView(_ slider: NativeSeekSlider, context: Context) {
         slider.onCommit = onCommit
         slider.onEditingChanged = onEditingChanged
+        slider.trackFillColor = accentColor.map { NSColor($0) }
         slider.setAccessibilityLabel(title)
         slider.configure(value: value, duration: duration, trackID: trackID)
     }
