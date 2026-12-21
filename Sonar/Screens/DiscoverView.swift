@@ -5,11 +5,12 @@ import UIKit
 private struct LowfreqHomeMeter: View {
     let isPlaying: Bool
     let accent: Color
+    @Environment(\.sonarReduceMotion) private var reduceMotion
 
     private let bars: [CGFloat] = [0.62, 1.0, 0.84, 0.70, 0.90, 0.58, 0.76, 0.50, 0.66]
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isPlaying || reduceMotion)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             let ph = (t * 112.0 / 60.0).truncatingRemainder(dividingBy: 1.0)
             let env = exp(-ph * 5.5)
@@ -18,7 +19,7 @@ private struct LowfreqHomeMeter: View {
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(0..<bars.count, id: \.self) { k in
                     let active = 0.28 + 0.72 * min(1.0, Double(bars[k]) * env + (k > 4 ? off : off * 0.3))
-                    let v = isPlaying ? active : (0.20 + 0.65 * Double(bars[k]))
+                    let v = (isPlaying && !reduceMotion) ? active : (0.20 + 0.65 * Double(bars[k]))
                     RoundedRectangle(cornerRadius: 0.5)
                         .fill(accent)
                         .frame(width: 2, height: max(2, 11 * v))
@@ -30,10 +31,92 @@ private struct LowfreqHomeMeter: View {
     }
 }
 
+private struct LowfreqHomeScrubber: View {
+    let value: TimeInterval
+    let duration: TimeInterval
+    let ink: Color
+    let accent: Color
+    let isEnabled: Bool
+    let onEditing: (TimeInterval) -> Void
+    let onCommit: (TimeInterval) -> Void
+
+    @State private var isDragging = false
+
+    private var canInteract: Bool {
+        isEnabled && duration.isFinite && duration > 0
+    }
+
+    private var progress: CGFloat {
+        guard duration.isFinite, duration > 0, value.isFinite else { return 0 }
+        return min(max(value / duration, 0), 1)
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = max(proxy.size.width, 1)
+            let knobSize: CGFloat = 10
+            let fillWidth = max(0, width * progress)
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(ink.opacity(0.12))
+                    .frame(height: 2)
+                Capsule()
+                    .fill(accent)
+                    .frame(width: fillWidth, height: 2)
+                Circle()
+                    .fill(accent)
+                    .frame(width: knobSize, height: knobSize)
+                    .scaleEffect(isDragging ? 1 : 0.01)
+                    .opacity(isDragging ? 1 : 0)
+                    .offset(x: min(max(fillWidth - knobSize / 2, 0), max(0, width - knobSize)))
+                    .animation(.easeOut(duration: 0.14), value: isDragging)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { gesture in
+                        guard canInteract else { return }
+                        if !isDragging {
+                            isDragging = true
+                            AppHaptics.light()
+                        }
+                        onEditing(targetTime(at: gesture.location.x, width: width))
+                    }
+                    .onEnded { gesture in
+                        guard canInteract else {
+                            isDragging = false
+                            return
+                        }
+                        isDragging = false
+                        onCommit(targetTime(at: gesture.location.x, width: width))
+                    }
+            )
+        }
+        .allowsHitTesting(canInteract)
+        .accessibilityElement()
+        .accessibilityLabel("播放进度")
+        .accessibilityValue("\(Int(progress * 100))%")
+        .accessibilityIdentifier("home-progress-slider")
+        .accessibilityAdjustableAction { direction in
+            guard canInteract else { return }
+            let delta: TimeInterval = direction == .increment ? 5 : -5
+            let base = value.isFinite ? value : 0
+            onCommit(min(max(base + delta, 0), duration))
+        }
+    }
+
+    private func targetTime(at x: CGFloat, width: CGFloat) -> TimeInterval {
+        guard duration.isFinite, duration > 0 else { return 0 }
+        return min(max(x / width, 0), 1) * duration
+    }
+}
+
 struct DiscoverView: View {
     let showsSpotlight: Bool
     let onShowCollection: () -> Void
     let onOpenSearch: () -> Void
+    let onOpenPlayer: () -> Void
 
     @Environment(PlaybackService.self) private var playbackService
     @Environment(ToastCenter.self) private var toastCenter
@@ -44,15 +127,18 @@ struct DiscoverView: View {
     @Query(sort: \Playlist.sortIndex) private var libraryPlaylists: [Playlist]
     @State private var actionError: String?
     @State private var selectedTrackForActions: Track?
+    @State private var scrubberDragValue: TimeInterval?
 
     init(
         showsSpotlight: Bool = true,
         onOpenSearch: @escaping () -> Void = {},
-        onShowCollection: @escaping () -> Void = {}
+        onShowCollection: @escaping () -> Void = {},
+        onOpenPlayer: @escaping () -> Void = {}
     ) {
         self.showsSpotlight = showsSpotlight
         self.onShowCollection = onShowCollection
         self.onOpenSearch = onOpenSearch
+        self.onOpenPlayer = onOpenPlayer
     }
 
     private var personalPlaylist: Playlist? {
@@ -120,6 +206,9 @@ struct DiscoverView: View {
             } catch {
                 actionError = error.localizedDescription
             }
+        }
+        .onChange(of: playbackService.queue.current?.musicID) { _, _ in
+            scrubberDragValue = nil
         }
     }
 
@@ -202,6 +291,11 @@ struct DiscoverView: View {
         let accent = scheme.primary
         let ink = scheme.onSurface
         let mute = scheme.onSurfaceVariant
+        let canSeek = playbackService.queue.current != nil
+            && playbackService.duration.isFinite
+            && playbackService.duration > 0
+        let displayedElapsed = scrubberDragValue ?? playbackService.elapsed
+        let remaining = max(0, playbackService.duration - displayedElapsed)
 
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -211,7 +305,7 @@ struct DiscoverView: View {
                             .font(.system(size: 17, weight: .bold))
                             .tracking(-0.3)
                             .foregroundStyle(ink)
-                        Text("94.1 FM · LOSSLESS")
+                        Text("DEEP WATER · \(playbackService.preferredQuality.shortBadge)")
                             .font(.system(size: 10, weight: .regular, design: .monospaced))
                             .tracking(0.5)
                             .foregroundStyle(mute)
@@ -220,7 +314,7 @@ struct DiscoverView: View {
                     Spacer(minLength: 8)
 
                     VStack(alignment: .trailing, spacing: 3) {
-                        Text(playlist?.name ?? "Nachtschicht")
+                        Text(playlist?.name ?? PersonalPlaylistDefaults.name)
                             .font(.system(size: 13.5, weight: .semibold))
                             .tracking(-0.1)
                             .foregroundStyle(ink)
@@ -257,61 +351,67 @@ struct DiscoverView: View {
                 // 2. 正方形封套舞台（与页面同宽网格，无外层盒子）
                 GeometryReader { proxy in
                     let side = proxy.size.width
-                    ZStack {
-                        if let featured {
-                            PlayerArtwork(track: featured, size: side, cornerRadius: 6, animatesChanges: true)
-                        } else {
-                            lowfreqPlaceholderSleeve(accent: accent)
-                        }
-                    }
-                    .frame(width: side, height: side)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(ink.opacity(0.08), lineWidth: 0.75)
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        guard let featured else { onOpenSearch(); return }
-                        Task {
-                            if playbackService.queue.current?.musicID == featured.musicID {
-                                await playbackService.togglePlayback()
-                            } else if let idx = tracks.firstIndex(where: { $0.musicID == featured.musicID }) {
-                                await playbackService.replaceQueue(tracks, startingAt: idx, activePlaylistID: playlist?.id)
+                    Button {
+                        handleFeaturedTap(playlist: playlist, tracks: tracks, featured: featured)
+                    } label: {
+                        ZStack {
+                            if let featured {
+                                PlayerArtwork(track: featured, size: side, cornerRadius: 6, animatesChanges: true)
+                            } else {
+                                lowfreqPlaceholderSleeve(accent: accent)
                             }
                         }
+                        .frame(width: side, height: side)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .strokeBorder(ink.opacity(0.08), lineWidth: 0.75)
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(featured == nil ? "搜索音乐" : "打开播放页")
+                    .accessibilityIdentifier("home-open-player")
                 }
                 .aspectRatio(1, contentMode: .fit)
 
                 // 3. Now Playing: 左 3 行信息 + 右圆形描边控制钮
                 HStack(alignment: .bottom, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(featured?.title ?? "Spree, 4 a.m.")
-                            .font(.system(size: 24, weight: .semibold))
-                            .tracking(-0.7)
-                            .foregroundStyle(ink)
-                            .lineLimit(1)
-                        Text(featured?.artist.isEmpty == false ? featured!.artist : "搜索或选择歌曲开始聆听")
-                            .font(.system(size: 15, weight: .regular))
-                            .foregroundStyle(ink.opacity(0.86))
-                            .lineLimit(1)
-                        Text(lowfreqMetaText(for: featured))
-                            .font(.system(size: 10.5, weight: .regular, design: .monospaced))
-                            .tracking(0.4)
-                            .foregroundStyle(mute)
-                            .lineLimit(1)
-                            .padding(.top, 2)
+                    Button {
+                        handleFeaturedTap(playlist: playlist, tracks: tracks, featured: featured)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(featured?.title ?? "暂无播放")
+                                .font(.system(size: 24, weight: .semibold))
+                                .tracking(-0.7)
+                                .foregroundStyle(ink)
+                                .lineLimit(1)
+                            Text(featured?.artist.isEmpty == false ? featured!.artist : "搜索或选择歌曲开始聆听")
+                                .font(.system(size: 15, weight: .regular))
+                                .foregroundStyle(ink.opacity(0.86))
+                                .lineLimit(1)
+                            Text(lowfreqMetaText(for: featured))
+                                .font(.system(size: 10.5, weight: .regular, design: .monospaced))
+                                .tracking(0.4)
+                                .foregroundStyle(mute)
+                                .lineLimit(1)
+                                .padding(.top, 2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(featured == nil ? "搜索音乐" : "打开播放页，\(featured!.title)")
 
-                    HStack(spacing: 8) {
-                        lowfreqCircleButton(systemName: "backward.end.fill", ink: ink) {
+                    HStack(spacing: 2) {
+                        lowfreqCircleButton(systemName: "backward.end.fill", label: "上一首", ink: ink) {
                             Task { await playbackService.previous() }
                         }
                         lowfreqCircleButton(
                             systemName: isPlaying ? "pause.fill" : "play.fill",
-                            ink: isPlaying ? (Color(hex: "#0E0E0E") ?? .black) : ink,
+                            label: isPlaying ? "暂停" : "播放",
+                            ink: isPlaying ? scheme.onPrimary : ink,
                             fill: isPlaying ? accent : nil
                         ) {
                             Task {
@@ -324,47 +424,44 @@ struct DiscoverView: View {
                                 }
                             }
                         }
-                        lowfreqCircleButton(systemName: "forward.end.fill", ink: ink) {
+                        lowfreqCircleButton(systemName: "forward.end.fill", label: "下一首", ink: ink) {
                             Task { await playbackService.next() }
                         }
                     }
                 }
                 .padding(.top, 20)
 
-                // 4. Scrubber: 2pt 细轨 + 时间码 + 9 柱节拍表
-                VStack(spacing: 8) {
-                    GeometryReader { proxy in
-                        let progress = MiniPlayerPresentation.progress(
-                            elapsed: playbackService.elapsed,
-                            duration: playbackService.duration
-                        )
-                        ZStack(alignment: .leading) {
-                            Capsule()
-                                .fill(ink.opacity(0.12))
-                                .frame(height: 2)
-                            Capsule()
-                                .fill(accent)
-                                .frame(width: max(0, proxy.size.width * progress), height: 2)
+                // 4. Scrubber: 2pt 细轨（可拖拽 Seek） + 时间码 + 9 柱节拍表
+                VStack(spacing: 4) {
+                    LowfreqHomeScrubber(
+                        value: displayedElapsed,
+                        duration: playbackService.duration,
+                        ink: ink,
+                        accent: accent,
+                        isEnabled: canSeek,
+                        onEditing: { scrubberDragValue = $0 },
+                        onCommit: { target in
+                            scrubberDragValue = nil
+                            Task { await playbackService.seek(to: target) }
                         }
-                        .frame(maxHeight: .infinity)
-                    }
-                    .frame(height: 10)
+                    )
+                    .frame(height: 22)
 
                     HStack {
-                        Text(lowfreqFormatTime(playbackService.elapsed))
+                        Text(lowfreqFormatTime(displayedElapsed))
                         Spacer()
                         HStack(spacing: 8) {
                             LowfreqHomeMeter(isPlaying: isPlaying, accent: accent)
-                            Text(playbackService.preferredQuality.rawValue.uppercased())
+                            Text(playbackService.preferredQuality.shortBadge)
                         }
                         Spacer()
-                        Text("-" + lowfreqFormatTime(max(0, playbackService.duration - playbackService.elapsed)))
+                        Text("-" + lowfreqFormatTime(remaining))
                     }
                     .font(.system(size: 10.5, weight: .regular, design: .monospaced))
                     .monospacedDigit()
                     .foregroundStyle(mute)
                 }
-                .padding(.top, 16)
+                .padding(.top, 10)
 
                 // 5. Up Next 内嵌 3 行队列（细分割线衔接）
                 VStack(alignment: .leading, spacing: 10) {
@@ -442,8 +539,32 @@ struct DiscoverView: View {
         .refreshable { await refreshTrackDetails(tracks, limit: 50, force: true) }
     }
 
+    private func handleFeaturedTap(playlist: Playlist?, tracks: [Track], featured: Track?) {
+        guard let featured else {
+            onOpenSearch()
+            return
+        }
+        if playbackService.queue.current?.musicID == featured.musicID {
+            onOpenPlayer()
+            return
+        }
+        if playbackService.queue.current == nil {
+            Task {
+                if let idx = tracks.firstIndex(where: { $0.musicID == featured.musicID }) {
+                    await playbackService.replaceQueue(tracks, startingAt: idx, activePlaylistID: playlist?.id)
+                } else {
+                    await playbackService.replaceQueue([featured], activePlaylistID: playlist?.id)
+                }
+            }
+            onOpenPlayer()
+        } else {
+            onOpenPlayer()
+        }
+    }
+
     private func lowfreqCircleButton(
         systemName: String,
+        label: String,
         ink: Color,
         fill: Color? = nil,
         action: @escaping () -> Void
@@ -463,8 +584,11 @@ struct DiscoverView: View {
                         Circle().strokeBorder(ink.opacity(0.18), lineWidth: 1)
                     }
                 }
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private func lowfreqPlaceholderSleeve(accent: Color) -> some View {
@@ -520,7 +644,7 @@ struct DiscoverView: View {
     }
 
     private func lowfreqMetaText(for track: Track?) -> String {
-        guard let track else { return "Sonar · Editorial Prototype · 2026" }
+        guard let track else { return "从一首喜欢的歌开始" }
         let album = track.album.isEmpty ? "Single" : track.album
         let source = track.source == .local ? "Local" : "Online"
         return "\(album) · \(source)"
@@ -529,34 +653,6 @@ struct DiscoverView: View {
     private func lowfreqFormatTime(_ value: TimeInterval) -> String {
         guard value.isFinite, value >= 0 else { return "0:00" }
         return String(format: "%d:%02d", Int(value) / 60, Int(value) % 60)
-    }
-
-    private func spotlightHero(track: Track?, caption: String) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            SpotlightArtwork(track: track)
-            LinearGradient(stops: [
-                .init(color: .black.opacity(0.28), location: 0),
-                .init(color: .black.opacity(0.04), location: 0.32),
-                .init(color: scheme.appSurface.opacity(0.6), location: 0.72),
-                .init(color: scheme.appSurface, location: 1)
-            ], startPoint: .top, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 8) {
-                Text(track == nil ? "你的音乐，从这里开始" : caption).font(.system(size: 10, weight: .semibold)).tracking(2)
-                    .foregroundStyle(scheme.onSurfaceVariant)
-                Text(track.flatMap { $0.artist.isEmpty ? nil : $0.artist } ?? "听见你的音乐")
-                    .font(.system(size: 39, weight: .bold)).tracking(-1.4)
-                    .foregroundStyle(scheme.onSurface)
-                    .lineLimit(2).minimumScaleFactor(0.8)
-                Text(track.map { $0.album.isEmpty ? $0.title : $0.album } ?? "让每一首歌都有自己的位置")
-                    .font(.system(size: 12)).foregroundStyle(scheme.onSurfaceVariant)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 24).padding(.bottom, 20)
-        }
-        .frame(height: 380 + safeAreaInsets.top)
-        .overlay(alignment: .top) { header }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("home-spotlight-hero")
     }
 
     private func playlistHeader(playlist: Playlist?, tracks: [Track]) -> some View {

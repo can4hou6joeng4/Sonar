@@ -98,7 +98,9 @@ struct RootView: View {
     @State private var pullController = PlayerPullController()
     @State private var playerSurface: PlayerSurface = .artwork
     @State private var homeTab: HomeTab = .home
-    @State private var routeRevision = 0
+    @State private var homeResetToken = 0
+    @State private var libraryResetToken = 0
+    @State private var profileResetToken = 0
     @State private var introIsVisible = true
     @State private var artworkRequests = ArtworkRequestGate()
     @State private var searchModel: SearchViewModel
@@ -177,16 +179,8 @@ struct RootView: View {
                     if hasCurrentTrack && homeTab != .home {
                         NCMMiniPlayer(
                             safeAreaBottom: 0,
-                            onOpenPlayer: {
-                                closeSearch()
-                                playerSurface = .artwork
-                                pullController.open(reduceMotion: reduceMotion)
-                            },
-                            onOpenQueue: {
-                                closeSearch()
-                                playerSurface = .queue
-                                pullController.open(reduceMotion: reduceMotion)
-                            }
+                            onOpenPlayer: { openPlayer(surface: .artwork) },
+                            onOpenQueue: { openPlayer(surface: .queue) }
                         )
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
@@ -279,36 +273,71 @@ struct RootView: View {
     }
 
     private var routeContent: some View {
-        NavigationStack {
-            Group {
-                switch homeTab {
-                case .home:
-                    DiscoverView(
-                        showsSpotlight: true,
-                        onOpenSearch: openSearch,
-                        onShowCollection: { selectTab(.library) }
-                    )
-                case .library:
-                    LibraryPlaylistView()
-                case .profile:
-                    ProfileView(cacheStore: cacheStore)
-                }
+        ZStack {
+            tabNavigationStack(for: .home, resetToken: homeResetToken, showsMiniPlayer: false) {
+                DiscoverView(
+                    showsSpotlight: true,
+                    onOpenSearch: openSearch,
+                    onShowCollection: { selectTab(.library) },
+                    onOpenPlayer: { openPlayer(surface: .artwork) }
+                )
             }
-            .background(scheme.surfaceContainer.ignoresSafeArea())
-            .navigationDestination(item: $searchDestination) { destination in
-                switch destination {
-                case let .artist(artist):
-                    ArtistDetailView(artist: artist, runtime: sourceRuntime)
-                case let .album(album):
-                    AlbumDetailView(album: album, runtime: sourceRuntime)
-                case let .playlist(playlist):
-                    RemotePlaylistDetailView(playlist: playlist, runtime: sourceRuntime)
-                }
+            tabNavigationStack(for: .library, resetToken: libraryResetToken, showsMiniPlayer: hasCurrentTrack) {
+                LibraryPlaylistView()
+            }
+            tabNavigationStack(for: .profile, resetToken: profileResetToken, showsMiniPlayer: hasCurrentTrack) {
+                ProfileView(cacheStore: cacheStore)
             }
         }
-        .id(routeRevision)
-        .transition(.opacity)
-        .environment(\.bottomChromeHeight, BottomChromeLayout.height(hasCurrentTrack: hasCurrentTrack))
+        .environment(
+            \.bottomChromeHeight,
+            BottomChromeLayout.height(hasCurrentTrack: hasCurrentTrack && homeTab != .home)
+        )
+    }
+
+    private func tabNavigationStack<Content: View>(
+        for tab: HomeTab,
+        resetToken: Int,
+        showsMiniPlayer: Bool,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        let isSelected = homeTab == tab
+        return NavigationStack {
+            content()
+                .background(scheme.surfaceContainer.ignoresSafeArea())
+                .navigationDestination(item: searchDestinationBinding(for: tab)) { destination in
+                    switch destination {
+                    case let .artist(artist):
+                        ArtistDetailView(artist: artist, runtime: sourceRuntime)
+                    case let .album(album):
+                        AlbumDetailView(album: album, runtime: sourceRuntime)
+                    case let .playlist(playlist):
+                        RemotePlaylistDetailView(playlist: playlist, runtime: sourceRuntime)
+                    }
+                }
+        }
+        .id(resetToken)
+        .environment(\.bottomChromeHeight, BottomChromeLayout.height(hasCurrentTrack: showsMiniPlayer))
+        .opacity(isSelected ? 1 : 0)
+        .allowsHitTesting(isSelected)
+        .accessibilityHidden(!isSelected)
+        .zIndex(isSelected ? 1 : 0)
+    }
+
+    private func searchDestinationBinding(for tab: HomeTab) -> Binding<HomeSearchDestination?> {
+        Binding(
+            get: { homeTab == tab ? searchDestination : nil },
+            set: { newValue in
+                guard homeTab == tab else { return }
+                searchDestination = newValue
+            }
+        )
+    }
+
+    private func openPlayer(surface: PlayerSurface = .artwork) {
+        closeSearch()
+        playerSurface = surface
+        pullController.open(reduceMotion: reduceMotion)
     }
 
     private var bottomNavigation: some View {
@@ -363,10 +392,16 @@ struct RootView: View {
     private func selectTab(_ tab: HomeTab) {
         closeSearch()
         searchDestination = nil
+        if tab == homeTab {
+            switch tab {
+            case .home: homeResetToken += 1
+            case .library: libraryResetToken += 1
+            case .profile: profileResetToken += 1
+            }
+            return
+        }
         withAnimation(AppMotion.emphasized(duration: 0.26, reduceMotion: reduceMotion)) {
             homeTab = tab
-            // Reset pushed pages while leaving the root playback service and player mounted.
-            routeRevision += 1
         }
     }
 

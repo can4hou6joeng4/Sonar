@@ -588,19 +588,22 @@ private struct PlayerTopBar: View {
 
     @Environment(PlaybackService.self) private var playbackService
     @Environment(\.m3Scheme) private var scheme
+    @Environment(\.playerPalette) private var palette
     @Environment(\.sonarReduceMotion) private var reduceMotion
 
-    private var inkColor: Color { Color(hex: "#F1EEE8") ?? .white }
-    private var muteColor: Color { Color(hex: "#9A968F") ?? .white.opacity(0.6) }
-
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 9) {
             Button(action: onClose) {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(inkColor)
+                    .foregroundStyle(palette.ink)
                     .frame(width: 38, height: 38)
-                    .background(Circle().strokeBorder(inkColor.opacity(0.16), lineWidth: 1))
+                    .background(Circle().strokeBorder(palette.topControlBorder, lineWidth: 1))
+                    .frame(
+                        width: NCMDesignTokens.Layout.minimumTouchTarget,
+                        height: NCMDesignTokens.Layout.minimumTouchTarget
+                    )
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.bounce(scale: 0.90, opacity: 0.85, haptic: false))
             .accessibilityLabel("收起播放页")
@@ -611,14 +614,14 @@ private struct PlayerTopBar: View {
                 Text("SONAR")
                     .font(.system(size: 14, weight: .bold))
                     .tracking(-0.3)
-                    .foregroundStyle(inkColor)
+                    .foregroundStyle(palette.ink)
                 HStack(spacing: 4) {
                     Text(playbackService.state == .playing ? "ON AIR" : "STANDBY")
                         .foregroundStyle(scheme.primary)
                     Text("·")
-                        .foregroundStyle(muteColor)
+                        .foregroundStyle(palette.muted)
                     Text(selectedSurface == .artwork ? "NOW PLAYING" : selectedSurface.title.uppercased())
-                        .foregroundStyle(muteColor)
+                        .foregroundStyle(palette.muted)
                 }
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                 .tracking(0.6)
@@ -629,17 +632,22 @@ private struct PlayerTopBar: View {
             Button(action: onToggleCollection) {
                 Image(systemName: isCollected ? "heart.fill" : "heart")
                     .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(isCollected ? scheme.primary : inkColor)
+                    .foregroundStyle(isCollected ? scheme.primary : palette.ink)
                     .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                     .frame(width: 38, height: 38)
-                    .background(Circle().strokeBorder(inkColor.opacity(0.16), lineWidth: 1))
+                    .background(Circle().strokeBorder(palette.topControlBorder, lineWidth: 1))
+                    .frame(
+                        width: NCMDesignTokens.Layout.minimumTouchTarget,
+                        height: NCMDesignTokens.Layout.minimumTouchTarget
+                    )
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.bounce(scale: 0.90, opacity: 0.85, haptic: false))
             .disabled(playbackService.queue.current == nil)
             .accessibilityLabel(isCollected ? "取消收藏" : "收藏歌曲")
             .accessibilityIdentifier("player-favorite-button")
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, 17)
         .frame(height: 52)
     }
 }
@@ -648,10 +656,8 @@ private struct PlayerMetadata: View {
     let compact: Bool
 
     @Environment(PlaybackService.self) private var playbackService
+    @Environment(\.playerPalette) private var palette
     @Environment(\.sonarReduceMotion) private var reduceMotion
-
-    private var inkColor: Color { Color(hex: "#F1EEE8") ?? .white }
-    private var muteColor: Color { Color(hex: "#9A968F") ?? .white.opacity(0.6) }
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -668,7 +674,7 @@ private struct PlayerMetadata: View {
                 Text(playbackService.queue.current?.title ?? "暂无播放")
                     .font(.system(size: compact ? 16 : 24, weight: .semibold))
                     .tracking(compact ? -0.2 : -0.6)
-                    .foregroundStyle(inkColor)
+                    .foregroundStyle(palette.ink)
                     .lineLimit(1)
                     .id(playbackService.queue.current?.musicID ?? "empty-title")
                     .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
@@ -676,14 +682,14 @@ private struct PlayerMetadata: View {
 
                 Text(playbackService.queue.current?.artist ?? "选择歌曲开始播放")
                     .font(.system(size: compact ? 13 : 15, weight: .regular))
-                    .foregroundStyle(inkColor.opacity(0.84))
+                    .foregroundStyle(palette.ink.opacity(0.84))
                     .lineLimit(1)
 
                 if !compact {
                     Text(metaLine)
                         .font(.system(size: 10.5, weight: .regular, design: .monospaced))
                         .tracking(0.4)
-                        .foregroundStyle(muteColor)
+                        .foregroundStyle(palette.muted)
                         .lineLimit(1)
                 }
             }

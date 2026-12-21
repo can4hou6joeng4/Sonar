@@ -56,7 +56,7 @@ struct LyricsShareCard: View {
                         .font(.system(size: 12, weight: .semibold))
                         .opacity(0.55)
                     Spacer()
-                    Text("music.163.com/song?id=\(track.songmid)")
+                    Text(footerSubtitle)
                         .font(.system(size: 9))
                         .opacity(0.35)
                         .lineLimit(1)
@@ -66,6 +66,16 @@ struct LyricsShareCard: View {
             .padding(22)
         }
         .frame(width: 330, height: 440)
+    }
+
+    private var footerSubtitle: String {
+        if track.source == .wy, !track.songmid.isEmpty {
+            return "music.163.com/song?id=\(track.songmid)"
+        }
+        if track.source == .local {
+            return track.album.isEmpty ? "本地音乐" : track.album
+        }
+        return track.album.isEmpty ? track.source.displayName : track.album
     }
 }
 
@@ -81,7 +91,7 @@ enum LyricsShareCardRenderer {
             content: LyricsShareCard(
                 track: track,
                 artwork: artwork,
-                lines: lines(lyrics: lyrics, elapsed: elapsed)
+                lines: lines(lyrics: lyrics, elapsed: elapsed, trackTitle: track.title)
             )
         )
         renderer.scale = 3
@@ -89,9 +99,16 @@ enum LyricsShareCardRenderer {
     }
 
     /// 取当前行 + 后续三行；没有歌词时退化为「正在听」文案。
-    static func lines(lyrics: KaraokeLyrics, elapsed: TimeInterval) -> [String] {
+    static func lines(
+        lyrics: KaraokeLyrics,
+        elapsed: TimeInterval,
+        trackTitle: String? = nil
+    ) -> [String] {
         let all = lyrics.lines.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
-        guard !all.isEmpty else { return ["正在听 \("" )"] }
+        guard !all.isEmpty else {
+            let trimmed = trackTitle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return [trimmed.isEmpty ? "正在聆听" : "正在听「\(trimmed)」"]
+        }
         let ms = Int(elapsed * 1000)
         var index = all.firstIndex { $0.endMs >= ms } ?? 0
         index = min(max(0, index), max(0, all.count - 1))

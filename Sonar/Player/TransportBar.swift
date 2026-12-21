@@ -82,14 +82,13 @@ struct TransportBar: View {
     @Environment(PlaybackService.self) private var playbackService
     @Environment(ToastCenter.self) private var toastCenter
     @Environment(\.m3Scheme) private var scheme
+    @Environment(\.playerPalette) private var palette
     @Environment(\.sonarReduceMotion) private var reduceMotion
     @State private var dragValue: TimeInterval?
 
     private var displayedElapsed: TimeInterval { dragValue ?? playbackService.elapsed }
     private var isEnabled: Bool { playbackService.queue.current != nil }
     private var accentColor: Color { scheme.primary }
-    private var inkColor: Color { Color(hex: "#F1EEE8") ?? .white }
-    private var muteColor: Color { Color(hex: "#9A968F") ?? .white.opacity(0.6) }
 
     var body: some View {
         VStack(spacing: 12) {
@@ -114,13 +113,13 @@ struct TransportBar: View {
                         Text(playbackService.preferredQuality.shortBadge)
                             .font(.system(size: 10.5, weight: .medium, design: .monospaced))
                             .tracking(0.6)
-                            .foregroundStyle(muteColor)
+                            .foregroundStyle(palette.muted)
                     }
                     Spacer()
                     Text("-" + format(max(0, playbackService.duration - displayedElapsed)))
                         .font(.system(size: 10.5, weight: .regular, design: .monospaced))
                         .monospacedDigit()
-                        .foregroundStyle(muteColor)
+                        .foregroundStyle(palette.muted)
                 }
             }
 
@@ -133,7 +132,7 @@ struct TransportBar: View {
                 } label: {
                     Image(systemName: "shuffle")
                         .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(playbackService.playbackMode == .shuffle ? accentColor : muteColor)
+                        .foregroundStyle(playbackService.playbackMode == .shuffle ? accentColor : palette.muted)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
                 }
@@ -153,11 +152,11 @@ struct TransportBar: View {
                         Circle()
                             .fill(accentColor)
                         if playbackService.state == .loading {
-                            ProgressView().tint(Color(hex: "#0E0E0E") ?? .black)
+                            ProgressView().tint(palette.onAccent)
                         } else {
                             Image(systemName: playbackIcon)
                                 .font(.system(size: 22, weight: .bold))
-                                .foregroundStyle(Color(hex: "#0E0E0E") ?? .black)
+                                .foregroundStyle(palette.onAccent)
                                 .offset(x: playbackIcon == "play.fill" ? 1.5 : 0)
                                 .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                         }
@@ -179,7 +178,7 @@ struct TransportBar: View {
                 PlaybackModeMenu(identifierPrefix: "player-playback-mode") {
                     Image(systemName: playbackService.playbackMode.systemImage)
                         .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(inkColor)
+                        .foregroundStyle(palette.ink)
                         .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(Rectangle())
@@ -195,10 +194,10 @@ struct TransportBar: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
-        .background(Color(hex: "#0E0E0E") ?? .black, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(palette.controlSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(inkColor.opacity(0.08), lineWidth: 1)
+                .strokeBorder(palette.subtleBorder, lineWidth: 1)
                 .allowsHitTesting(false)
         }
         .padding(.horizontal, 20)
@@ -212,11 +211,11 @@ struct TransportBar: View {
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(isEnabled ? inkColor : muteColor.opacity(0.4))
+                .foregroundStyle(isEnabled ? palette.ink : palette.muted.opacity(0.4))
                 .frame(width: 44, height: 44)
                 .background(
                     Circle()
-                        .strokeBorder(inkColor.opacity(0.18), lineWidth: 1)
+                        .strokeBorder(palette.controlBorder, lineWidth: 1)
                 )
                 .contentShape(Circle())
         }
@@ -262,28 +261,6 @@ struct TransportBar: View {
         Text(format(value))
             .font(.caption2.monospacedDigit())
             .foregroundStyle(NCMDesignTokens.Player.secondaryInk)
-    }
-
-    private func transportButton(
-        _ image: String,
-        size: CGFloat,
-        label: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: {
-            AppHaptics.light()
-            action()
-        }) {
-            Image(systemName: image)
-                .font(.system(size: size, weight: .medium))
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.bounce(scale: 0.88, opacity: 0.82, haptic: false))
-        .frame(maxWidth: .infinity)
-        .foregroundStyle(isEnabled ? NCMDesignTokens.Player.primaryInk : NCMDesignTokens.Player.tertiaryInk)
-        .disabled(!isEnabled)
-        .accessibilityLabel(label)
     }
 
     private func commitSeek(_ value: TimeInterval) {
@@ -426,6 +403,7 @@ private struct PlayerProgressSlider: View {
     let onCommit: (TimeInterval) -> Void
 
     @Environment(\.m3Scheme) private var scheme
+    @Environment(\.playerPalette) private var palette
     @State private var isDragging = false
 
     private var progress: CGFloat {
@@ -438,7 +416,7 @@ private struct PlayerProgressSlider: View {
             let width = max(proxy.size.width, 1)
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill((Color(hex: "#F1EEE8") ?? .white).opacity(0.12))
+                    .fill(palette.progressTrack)
                     .frame(height: 2)
                 Capsule()
                     .fill(scheme.primary)

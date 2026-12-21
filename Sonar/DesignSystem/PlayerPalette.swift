@@ -15,6 +15,13 @@ struct PlayerPalette {
     var muted: Color { Color(hex: hex.muted) ?? .clear }
     var queueBackground: Color { Color(hex: hex.queueBackground) ?? .clear }
 
+    var controlSurface: Color { surface }
+    var onAccent: Color { surface }
+    var subtleBorder: Color { ink.opacity(0.08) }
+    var progressTrack: Color { ink.opacity(0.12) }
+    var topControlBorder: Color { ink.opacity(0.16) }
+    var controlBorder: Color { ink.opacity(0.18) }
+
     init(scheme: M3Scheme) {
         hex = HexValues(
             surface: "#0E0E0E",

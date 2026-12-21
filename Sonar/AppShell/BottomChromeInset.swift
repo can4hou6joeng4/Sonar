@@ -4,11 +4,10 @@ import SwiftUI
 /// `safeAreaInset` 加在 NavigationStack 上时不会作用到 push 进去的页面，
 /// 所以由 shell 注入高度，各页自己挂 `.bottomChromeInset()`。
 enum BottomChromeLayout {
-    /// 底栏 50 + 底部留白 6 + 视觉缓冲 10；有迷你条时再加 62 + 8。
+    /// 与 `SpotlightLayout.bottomReservation` 对齐：
+    /// 底栏 50 + 底部留白 6 + 视觉缓冲 12（68pt）；显示迷你条时再加 62 + 8（138pt）。
     static func height(hasCurrentTrack: Bool) -> CGFloat {
-        let tabBar: CGFloat = 50 + 6 + 10
-        guard hasCurrentTrack else { return tabBar }
-        return tabBar + 62 + 8
+        SpotlightLayout.bottomReservation(hasTrack: hasCurrentTrack)
     }
 }
 
