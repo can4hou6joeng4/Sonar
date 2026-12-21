@@ -25,6 +25,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -108,7 +110,7 @@ import cn.bobochang.sonar.ui.components.SongAction
 import cn.bobochang.sonar.ui.components.SongActionsSheet
 import cn.bobochang.sonar.ui.components.ToastController
 import cn.bobochang.sonar.ui.components.ToastOverlay
-import cn.bobochang.sonar.ui.theme.circleIconPress
+import cn.bobochang.sonar.ui.theme.bouncePress
 import cn.bobochang.sonar.ui.player.PlayerScreen
 import cn.bobochang.sonar.ui.player.PlayerSurface
 import cn.bobochang.sonar.ui.screens.AlbumDetailScreen
@@ -120,6 +122,7 @@ import cn.bobochang.sonar.ui.screens.RemotePlaylistScreen
 import cn.bobochang.sonar.ui.theme.AppMotion
 import cn.bobochang.sonar.ui.theme.LocalReduceMotion
 import cn.bobochang.sonar.ui.theme.LocalSonarPalette
+import cn.bobochang.sonar.ui.theme.SonarBaseTextStyle
 import cn.bobochang.sonar.ui.theme.SonarTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -840,10 +843,18 @@ private fun BottomChrome(
                 onPrevious = onPrevious,
             )
         }
+        val capsuleSurface = if (palette.isDark) palette.elevated else palette.card
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(ShellLayout.navigationHeight),
+                .height(ShellLayout.navigationHeight)
+                .shadow(14.dp, CircleShape, clip = false)
+                .clip(CircleShape)
+                .background(capsuleSurface)
+                .border(0.75.dp, palette.ink.copy(alpha = 0.08f), CircleShape)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             TabButton(
                 icon = if (tab == RootTab.HOME) Icons.Rounded.MusicNote else Icons.Outlined.MusicNote,
@@ -873,24 +884,38 @@ private fun TabButton(
 ) {
     val palette = LocalSonarPalette.current
     val interaction = remember { MutableInteractionSource() }
+    val selectedSurface = if (palette.isDark) palette.card else palette.elevated
     Box(
         modifier = modifier
-            .height(50.dp)
-            .then(circleIconPress(interaction, 42.dp)),
+            .fillMaxHeight()
+            .then(bouncePress(interaction, scale = 0.96f, pressedAlpha = 0.88f)),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
+                .background(if (selected) selectedSurface else Color.Transparent)
+                .then(
+                    if (selected) Modifier.border(0.75.dp, palette.ink.copy(alpha = 0.08f), CircleShape)
+                    else Modifier,
+                )
                 .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-            contentAlignment = Alignment.Center,
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (selected) palette.ink else palette.secondaryInk.copy(alpha = 0.75f),
-                modifier = Modifier.size(22.dp),
+                tint = if (selected) palette.accent else palette.secondaryInk,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = label,
+                color = if (selected) palette.ink else palette.secondaryInk,
+                fontSize = 12.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                style = SonarBaseTextStyle,
             )
         }
     }

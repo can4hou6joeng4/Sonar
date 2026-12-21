@@ -24,7 +24,7 @@ import cn.bobochang.sonar.R
 import cn.bobochang.sonar.data.prefs.ThemeMode
 
 /**
- * iOS `M3Scheme.spotlight` 的 Compose 映射。
+ * iOS LOWFREQ 视觉体系（`NCMDesignTokens.Palette` / `M3Scheme.tonalSpot`）的 Compose 映射。
  * background = appSurface，card = surfaceContainer，elevated = surfaceContainerHigh。
  */
 data class SonarPalette(
@@ -46,38 +46,38 @@ data class SonarPalette(
 )
 
 val DarkPalette = SonarPalette(
-    background = Color(0xFF242529),
-    card = Color(0xFF303136),
-    elevated = Color(0xFF303136),
-    ink = Color(0xFFF8F6F2),
-    secondaryInk = Color(0xFFB9B8BE),
-    tertiaryInk = Color(0xFF77767C),
-    divider = Color(0xFF3A3B40),
-    accent = Color(0xFFF1E9DF),
-    onAccent = Color(0xFF292725),
-    accentContainer = Color(0xFF454044),
-    onAccentContainer = Color(0xFFF8F6F2),
-    outline = Color(0xFF77767C),
-    error = Color(0xFFED8B82),
-    inputFill = Color(0xFF303136),
+    background = Color(0xFF161616),
+    card = Color(0xFF0E0E0E),
+    elevated = Color(0xFF1C1B1A),
+    ink = Color(0xFFF1EEE8),
+    secondaryInk = Color(0xFF9A968F),
+    tertiaryInk = Color(0xFF6E6A64),
+    divider = Color(0xFF262523),
+    accent = Color(0xFFE8A77A),
+    onAccent = Color(0xFF0E0E0E),
+    accentContainer = Color(0xFF3E3026),
+    onAccentContainer = Color(0xFFF1EEE8),
+    outline = Color(0xFF6E6A64),
+    error = Color(0xFFE4502F),
+    inputFill = Color(0xFF0E0E0E),
     isDark = true,
 )
 
 val LightPalette = SonarPalette(
-    background = Color(0xFFF4F1EC),
-    card = Color(0xFFFFFFFF),
-    elevated = Color(0xFFFFFFFF),
-    ink = Color(0xFF292725),
-    secondaryInk = Color(0xFF73706E),
-    tertiaryInk = Color(0xFF9B9793),
-    divider = Color(0xFFE0DCD7),
-    accent = Color(0xFF51443B),
+    background = Color(0xFFEDE7DC),
+    card = Color(0xFFF7F4EE),
+    elevated = Color(0xFFEFEAE0),
+    ink = Color(0xFF181715),
+    secondaryInk = Color(0xFF6D6962),
+    tertiaryInk = Color(0xFF9E9990),
+    divider = Color(0xFFDDD6C9),
+    accent = Color(0xFFC86D3B),
     onAccent = Color(0xFFFFFFFF),
-    accentContainer = Color(0xFFE6DCD1),
-    onAccentContainer = Color(0xFF292725),
-    outline = Color(0xFF9B9793),
-    error = Color(0xFFED8B82),
-    inputFill = Color(0xFFFFFFFF),
+    accentContainer = Color(0xFFF0DFD2),
+    onAccentContainer = Color(0xFF181715),
+    outline = Color(0xFF9E9990),
+    error = Color(0xFFE4502F),
+    inputFill = Color(0xFFF7F4EE),
     isDark = false,
 )
 

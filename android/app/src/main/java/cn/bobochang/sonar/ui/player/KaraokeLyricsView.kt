@@ -50,15 +50,16 @@ import androidx.compose.ui.platform.LocalDensity
 import cn.bobochang.sonar.lyrics.KaraokeLine
 import cn.bobochang.sonar.lyrics.KaraokeLyrics
 import cn.bobochang.sonar.lyrics.KaraokeToken
+import cn.bobochang.sonar.ui.theme.DarkPalette
 import cn.bobochang.sonar.ui.theme.LocalReduceMotion
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import androidx.compose.runtime.withFrameNanos
 import kotlin.math.abs
 
-private val PrimaryInk = Color.White.copy(alpha = 0.96f)
-private val SecondaryInk = Color.White.copy(alpha = 0.62f)
-private val TertiaryInk = Color.White.copy(alpha = 0.34f)
+private val PrimaryInk = DarkPalette.ink
+private val SecondaryInk = DarkPalette.secondaryInk
+private val TertiaryInk = DarkPalette.tertiaryInk
 
 /** 当前句在视口中的纵向位置：0.25 表示居中偏上，下方露出更多即将到来的歌词。 */
 private const val LyricAnchorFraction = 0.25f
@@ -187,7 +188,7 @@ fun KaraokeLyricsView(
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 8.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.16f))
+                        .background(PrimaryInk.copy(alpha = 0.14f))
                         .clickable {
                             userScrollLocked = false
                             unlockAt = 0L
@@ -288,7 +289,7 @@ private fun ActiveTokenLine(line: KaraokeLine, effectiveMs: Long, sweeping: Bool
 
 @Composable
 private fun TokenView(token: KaraokeToken, progress: Float) {
-    val base = Color.White.copy(alpha = 0.48f)
+    val base = PrimaryInk.copy(alpha = 0.42f)
     Box {
         Text(
             text = token.text,

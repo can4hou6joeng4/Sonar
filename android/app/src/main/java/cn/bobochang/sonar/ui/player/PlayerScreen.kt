@@ -74,6 +74,7 @@ import cn.bobochang.sonar.playback.PlaybackMode
 import cn.bobochang.sonar.playback.PlayerUiState
 import cn.bobochang.sonar.ui.components.LocalToast
 import cn.bobochang.sonar.ui.components.PlayerArtwork
+import cn.bobochang.sonar.ui.theme.DarkPalette
 import cn.bobochang.sonar.ui.theme.LocalReduceMotion
 import cn.bobochang.sonar.ui.theme.SonarBaseTextStyle
 import cn.bobochang.sonar.ui.theme.bouncePress
@@ -82,9 +83,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val PrimaryInk = Color.White.copy(alpha = 0.96f)
-private val SecondaryInk = Color.White.copy(alpha = 0.62f)
-private val TertiaryInk = Color.White.copy(alpha = 0.34f)
+private val PrimaryInk = DarkPalette.ink
+private val SecondaryInk = DarkPalette.secondaryInk
+private val TertiaryInk = DarkPalette.tertiaryInk
 
 enum class PlayerSurface(val title: String) {
     ARTWORK("封面"),
@@ -111,6 +112,7 @@ fun PlayerScreen(
     val reduceMotion = LocalReduceMotion.current
     val track = state.track
     val hue = rememberArtworkHue(track, settings.coverAccentEnabled)
+    val accent = playerAccentColor(hue, settings.coverAccentEnabled)
 
     var sheet by remember { mutableStateOf<PlayerSheet?>(null) }
     var showSleepOptions by remember { mutableStateOf(false) }
@@ -143,6 +145,7 @@ fun PlayerScreen(
                 surface = surface,
                 isCollected = isCollected,
                 hasTrack = track != null,
+                accent = accent,
                 onClose = {
                     onSurfaceChange(PlayerSurface.ARTWORK)
                     onClose()
@@ -237,6 +240,7 @@ fun PlayerScreen(
 
             TransportBar(
                 state = state,
+                accent = accent,
                 onToggle = { container.playerConnection.toggle() },
                 onNext = { container.playerConnection.next() },
                 onPrevious = { container.playerConnection.previous() },
@@ -248,6 +252,7 @@ fun PlayerScreen(
             PlayerFooter(
                 selected = surface,
                 enabled = track != null,
+                accent = accent,
                 onLyrics = {
                     onSurfaceChange(if (surface == PlayerSurface.LYRICS) PlayerSurface.ARTWORK else PlayerSurface.LYRICS)
                 },
@@ -374,6 +379,7 @@ private fun PlayerTopBar(
     surface: PlayerSurface,
     isCollected: Boolean,
     hasTrack: Boolean,
+    accent: Color,
     onClose: () -> Unit,
     onToggleCollection: () -> Unit,
 ) {
@@ -391,7 +397,7 @@ private fun PlayerTopBar(
         )
         Text(
             text = if (surface == PlayerSurface.ARTWORK) "正在播放" else surface.title,
-            color = Color.White.copy(alpha = 0.74f),
+            color = SecondaryInk,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
@@ -402,7 +408,7 @@ private fun PlayerTopBar(
             description = if (isCollected) "取消收藏" else "收藏歌曲",
             onClick = onToggleCollection,
             enabled = hasTrack,
-            tint = if (isCollected) Color(0xFFED8B82) else PrimaryInk,
+            tint = if (isCollected) accent else PrimaryInk,
         )
     }
 }
@@ -428,12 +434,19 @@ private fun IconCircle(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = if (enabled) tint else TertiaryInk,
-            modifier = Modifier.size(20.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .border(1.dp, PrimaryInk.copy(alpha = 0.16f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = description,
+                tint = if (enabled) tint else TertiaryInk,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
@@ -463,7 +476,7 @@ private fun AlbumFace(
                 .shadow(22.dp, RoundedCornerShape(12.dp))
                 .border(
                     0.75.dp,
-                    Brush.linearGradient(listOf(Color.White.copy(alpha = 0.24f), Color.White.copy(alpha = 0.06f))),
+                    Brush.linearGradient(listOf(PrimaryInk.copy(alpha = 0.18f), PrimaryInk.copy(alpha = 0.05f))),
                     RoundedCornerShape(12.dp),
                 )
                 .clickable(onClick = onClick),
@@ -519,6 +532,7 @@ private fun PlayerMetadata(track: Track?, compact: Boolean) {
 private fun PlayerFooter(
     selected: PlayerSurface,
     enabled: Boolean,
+    accent: Color,
     onLyrics: () -> Unit,
     onQueue: () -> Unit,
     onMore: () -> Unit,
@@ -529,9 +543,9 @@ private fun PlayerFooter(
             .fillMaxWidth()
             .padding(horizontal = 36.dp),
     ) {
-        FooterButton(Icons.Rounded.FormatQuote, "歌词", enabled, selected == PlayerSurface.LYRICS, onLyrics)
-        FooterButton(Icons.Rounded.QueueMusic, "待播放", enabled, selected == PlayerSurface.QUEUE, onQueue)
-        FooterButton(Icons.Rounded.MoreHoriz, "更多", enabled, false, onMore)
+        FooterButton(Icons.Rounded.FormatQuote, "歌词", enabled, selected == PlayerSurface.LYRICS, accent, onLyrics)
+        FooterButton(Icons.Rounded.QueueMusic, "待播放", enabled, selected == PlayerSurface.QUEUE, accent, onQueue)
+        FooterButton(Icons.Rounded.MoreHoriz, "更多", enabled, false, accent, onMore)
     }
 }
 
@@ -541,9 +555,15 @@ private fun androidx.compose.foundation.layout.RowScope.FooterButton(
     title: String,
     enabled: Boolean,
     selected: Boolean,
+    accent: Color,
     onClick: () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val contentColor = when {
+        !enabled -> TertiaryInk
+        selected -> accent
+        else -> PrimaryInk.copy(alpha = 0.68f)
+    }
     Box(
         modifier = Modifier
             .weight(1f)
@@ -564,12 +584,12 @@ private fun androidx.compose.foundation.layout.RowScope.FooterButton(
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = Color.White.copy(alpha = if (selected) 1f else 0.64f),
+                tint = contentColor,
                 modifier = Modifier.size(14.dp),
             )
             Text(
                 text = title,
-                color = Color.White.copy(alpha = if (selected) 1f else 0.64f),
+                color = contentColor,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
             )

@@ -66,7 +66,8 @@ fun NcmMiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalSonarPalette.current
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
+    val surface = if (palette.isDark) palette.elevated else palette.card
     val titleInteraction = remember { MutableInteractionSource() }
     val view = LocalView.current
     var dragX by remember { mutableFloatStateOf(0f) }
@@ -81,7 +82,7 @@ fun NcmMiniPlayer(
             .height(62.dp)
             .shadow(14.dp, shape, clip = false)
             .clip(shape)
-            .background(palette.card.copy(alpha = 0.70f))
+            .background(surface)
             .border(0.75.dp, palette.ink.copy(alpha = 0.08f), shape)
             .pointerInput(state.track?.musicId) {
                 detectDragGestures(
@@ -166,7 +167,7 @@ fun NcmMiniPlayer(
                 .fillMaxWidth(progress)
                 .height(2.dp)
                 .clip(CircleShape)
-                .background(palette.ink.copy(alpha = 0.50f)),
+                .background(palette.accent),
         )
     }
 }

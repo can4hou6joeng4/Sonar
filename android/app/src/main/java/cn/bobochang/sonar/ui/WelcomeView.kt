@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.bobochang.sonar.di.AppContainer
 import cn.bobochang.sonar.ui.components.PlayerArtwork
+import cn.bobochang.sonar.ui.theme.DarkPalette
 import cn.bobochang.sonar.ui.theme.LocalReduceMotion
 import cn.bobochang.sonar.ui.theme.SonarBaseTextStyle
 import cn.bobochang.sonar.ui.theme.SonarRoundedFontFamily
@@ -114,22 +115,18 @@ fun WelcomeView(container: AppContainer, onComplete: () -> Unit) {
                     }
                 }
             }
-            .background(
-                Brush.verticalGradient(
-                    listOf(Color(0xFF91302B), Color(0xFF24121C)),
-                ),
-            ),
+            .background(DarkPalette.background),
     ) {
-        // 中心偏上的红色光晕，对应 iOS 的 RadialGradient。
+        // 中心偏上的暖琥珀微光，对应 iOS `SonarWelcomeView` 的 RadialGradient。
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawBehind {
-                    val radius = 360.dp.toPx()
-                    val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.4f)
+                    val radius = 340.dp.toPx().coerceAtLeast(1f)
+                    val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height * 0.38f)
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color.Red.copy(alpha = 0.18f), Color.Transparent),
+                            colors = listOf(DarkPalette.accent.copy(alpha = 0.16f), Color.Transparent),
                             center = center,
                             radius = radius,
                         ),
@@ -177,7 +174,7 @@ fun WelcomeView(container: AppContainer, onComplete: () -> Unit) {
                         (0 until 7).forEach { index ->
                             val inset = (8 + index * 9).dp.toPx()
                             drawCircle(
-                                color = Color.White.copy(alpha = 0.045f),
+                                color = DarkPalette.ink.copy(alpha = 0.045f),
                                 radius = size.minDimension / 2f - inset,
                                 style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx()),
                             )
@@ -202,7 +199,7 @@ fun WelcomeView(container: AppContainer, onComplete: () -> Unit) {
             ) {
                 Text(
                     text = "sonar",
-                    color = Color.White,
+                    color = DarkPalette.ink,
                     fontSize = 52.sp,
                     fontWeight = FontWeight.Black,
                     fontFamily = SonarRoundedFontFamily,
@@ -216,7 +213,7 @@ fun WelcomeView(container: AppContainer, onComplete: () -> Unit) {
                 )
                 Text(
                     text = "在深水里，靠声音辨路。",
-                    color = Color.White.copy(alpha = 0.70f),
+                    color = DarkPalette.ink.copy(alpha = 0.70f),
                     fontSize = 14.sp,
                     fontFamily = FontFamily.Serif,
                     style = SonarBaseTextStyle,

@@ -50,12 +50,13 @@ import androidx.compose.ui.unit.sp
 import cn.bobochang.sonar.playback.PlayerUiState
 import cn.bobochang.sonar.ui.components.PlayerArtwork
 import cn.bobochang.sonar.ui.components.PlayingEqualizer
+import cn.bobochang.sonar.ui.theme.DarkPalette
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val PrimaryInk = Color.White.copy(alpha = 0.96f)
-private val SecondaryInk = Color.White.copy(alpha = 0.62f)
-private val TertiaryInk = Color.White.copy(alpha = 0.34f)
+private val PrimaryInk = DarkPalette.ink
+private val SecondaryInk = DarkPalette.secondaryInk
+private val TertiaryInk = DarkPalette.tertiaryInk
 private const val ROW_HEIGHT = 68f
 
 /** 对应 iOS `QueueFace(presentation: .player)`。 */
@@ -225,7 +226,7 @@ private fun CurrentContext(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White.copy(alpha = 0.045f))
+                .background(PrimaryInk.copy(alpha = 0.045f))
                 .padding(horizontal = 16.dp, vertical = 11.dp)
                 .heightIn(min = 80.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -245,7 +246,7 @@ private fun CurrentContext(
                     .background(Color.Black.copy(alpha = 0.58f), androidx.compose.foundation.shape.RoundedCornerShape(4.dp))
                     .padding(2.dp),
             ) {
-                PlayingEqualizer(isAnimating = state.isPlaying, color = Color.White)
+                PlayingEqualizer(isAnimating = state.isPlaying, color = DarkPalette.accent)
             }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -293,7 +294,7 @@ private fun CurrentContext(
             }
         }
     }
-    HorizontalDivider(color = Color.White.copy(alpha = 0.08f), thickness = 0.5.dp)
+    HorizontalDivider(color = PrimaryInk.copy(alpha = 0.08f), thickness = 0.5.dp)
     }
 }
 
@@ -315,7 +316,7 @@ private fun QueueRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.White.copy(alpha = if (dragging) 0.10f else 0f))
+            .background(PrimaryInk.copy(alpha = if (dragging) 0.10f else 0f))
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .heightIn(min = 68.dp)
             .then(Modifier.offset(y = offset)),
@@ -379,7 +380,7 @@ private fun QueueRow(
         }
     }
     HorizontalDivider(
-        color = Color.White.copy(alpha = 0.10f),
+        color = PrimaryInk.copy(alpha = 0.08f),
         thickness = 0.5.dp,
         modifier = Modifier.padding(horizontal = 16.dp),
     )

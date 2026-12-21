@@ -53,18 +53,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.bobochang.sonar.playback.PlaybackMode
 import cn.bobochang.sonar.playback.PlayerUiState
+import cn.bobochang.sonar.ui.theme.DarkPalette
 import cn.bobochang.sonar.ui.theme.SonarBaseTextStyle
 import cn.bobochang.sonar.ui.theme.bouncePress
 import cn.bobochang.sonar.ui.theme.withTnum
 import cn.bobochang.sonar.ui.theme.circleIconPress
-import cn.bobochang.sonar.ui.theme.AppMotion
-import cn.bobochang.sonar.ui.theme.LocalReduceMotion
 import kotlin.math.roundToInt
 
-private val PrimaryInk = Color.White.copy(alpha = 0.96f)
-private val SecondaryInk = Color.White.copy(alpha = 0.62f)
-private val TertiaryInk = Color.White.copy(alpha = 0.34f)
-private val ProgressTrack = Color.White.copy(alpha = 0.24f)
+private val CardSurface = DarkPalette.card
+private val PrimaryInk = DarkPalette.ink
+private val SecondaryInk = DarkPalette.secondaryInk
+private val TertiaryInk = DarkPalette.tertiaryInk
+private val OnAccentInk = DarkPalette.onAccent
+private val ProgressTrack = DarkPalette.ink.copy(alpha = 0.14f)
 
 /** 对应 iOS `TransportBar`。 */
 @Composable
@@ -76,8 +77,8 @@ fun TransportBar(
     onSeek: (Long) -> Unit,
     onSetPlaybackMode: (PlaybackMode) -> Unit,
     onRetry: () -> Unit,
+    accent: Color = DarkPalette.accent,
 ) {
-    val reduceMotion = LocalReduceMotion.current
     var dragValue by remember { mutableStateOf<Long?>(null) }
     val displayed = dragValue ?: state.positionMs
     val enabled = state.hasTrack
@@ -86,14 +87,14 @@ fun TransportBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp),
+            .padding(horizontal = 20.dp),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White.copy(alpha = 0.07f), RoundedCornerShape(22.dp))
-                .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(22.dp))
-                .padding(horizontal = 14.dp, vertical = 14.dp),
+                .background(CardSurface, RoundedCornerShape(20.dp))
+                .border(1.dp, PrimaryInk.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Row(
@@ -103,6 +104,7 @@ fun TransportBar(
                 ShuffleButton(
                     enabled = enabled,
                     selected = state.playbackMode == PlaybackMode.SHUFFLE,
+                    accent = accent,
                     onClick = {
                         onSetPlaybackMode(
                             if (state.playbackMode == PlaybackMode.SHUFFLE) PlaybackMode.SEQUENCE
@@ -112,7 +114,7 @@ fun TransportBar(
                 )
                 TransportIcon(
                     icon = Icons.Rounded.SkipPrevious,
-                    size = 24.dp,
+                    size = 22.dp,
                     description = "上一首",
                     enabled = enabled,
                     onClick = onPrevious,
@@ -125,8 +127,8 @@ fun TransportBar(
                     val interaction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
-                            .size(66.dp)
-                            .then(circleIconPress(interaction, 66.dp, haptic = false))
+                            .size(64.dp)
+                            .then(circleIconPress(interaction, 64.dp, haptic = false))
                             .pointerInput(enabled) {
                                 detectTapGestures {
                                     if (!enabled) return@detectTapGestures
@@ -138,34 +140,37 @@ fun TransportBar(
                     ) {
                         Box(
                             Modifier
-                                .size(60.dp)
-                                // 对齐 iOS：均匀半透明玻璃圆 + 淡描边，不叠阴影和渐变。
-                                .background(Color.White.copy(alpha = 0.18f), CircleShape)
-                                .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
+                                .size(56.dp)
+                                // 对齐 iOS LOWFREQ：纯主强调色圆钮 + 深炭黑图标。
+                                .background(
+                                    if (enabled) accent else TertiaryInk.copy(alpha = 0.35f),
+                                    CircleShape,
+                                ),
                             contentAlignment = Alignment.Center,
                         ) {
+                            val iconTint = if (enabled) OnAccentInk else SecondaryInk
                             when {
                                 state.isLoading -> CircularProgressIndicator(
-                                    modifier = Modifier.size(24.dp),
-                                    color = PrimaryInk,
+                                    modifier = Modifier.size(22.dp),
+                                    color = iconTint,
                                     strokeWidth = 2.dp,
                                 )
                                 state.error != null -> Icon(
                                     Icons.Rounded.Refresh,
                                     contentDescription = "重试播放",
-                                    tint = PrimaryInk,
+                                    tint = iconTint,
                                     modifier = Modifier.size(26.dp),
                                 )
                                 state.isPlaying -> Icon(
                                     Icons.Rounded.Pause,
                                     contentDescription = "暂停",
-                                    tint = PrimaryInk,
+                                    tint = iconTint,
                                     modifier = Modifier.size(26.dp),
                                 )
                                 else -> Icon(
                                     Icons.Rounded.PlayArrow,
                                     contentDescription = if (hasReachedEnd) "重新播放" else "播放",
-                                    tint = if (enabled) PrimaryInk else TertiaryInk,
+                                    tint = iconTint,
                                     modifier = Modifier
                                         .size(30.dp)
                                         .offset(x = 1.5.dp),
@@ -177,7 +182,7 @@ fun TransportBar(
 
                 TransportIcon(
                     icon = Icons.Rounded.SkipNext,
-                    size = 24.dp,
+                    size = 22.dp,
                     description = "下一首",
                     enabled = enabled,
                     onClick = onNext,
@@ -185,6 +190,7 @@ fun TransportBar(
                 RepeatButton(
                     enabled = enabled,
                     mode = state.playbackMode,
+                    accent = accent,
                     onClick = {
                         val next = when (state.playbackMode) {
                             PlaybackMode.SEQUENCE, PlaybackMode.SHUFFLE -> PlaybackMode.REPEAT_ONE
@@ -200,6 +206,7 @@ fun TransportBar(
                 PlayerProgressSlider(
                     value = displayed,
                     duration = state.durationMs,
+                    accent = accent,
                     onEditing = { dragValue = it },
                     onCommit = {
                         dragValue = null
@@ -244,7 +251,12 @@ fun TransportBar(
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.ShuffleButton(enabled: Boolean, selected: Boolean, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.ShuffleButton(
+    enabled: Boolean,
+    selected: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
@@ -259,14 +271,23 @@ private fun androidx.compose.foundation.layout.RowScope.ShuffleButton(enabled: B
         Icon(
             imageVector = Icons.Rounded.Shuffle,
             contentDescription = if (selected) "关闭随机播放" else "随机播放",
-            tint = Color.White.copy(alpha = if (selected) 1f else 0.50f),
+            tint = when {
+                !enabled -> TertiaryInk
+                selected -> accent
+                else -> SecondaryInk
+            },
             modifier = Modifier.size(19.dp),
         )
     }
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.RepeatButton(enabled: Boolean, mode: PlaybackMode, onClick: () -> Unit) {
+private fun androidx.compose.foundation.layout.RowScope.RepeatButton(
+    enabled: Boolean,
+    mode: PlaybackMode,
+    accent: Color,
+    onClick: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
@@ -286,7 +307,12 @@ private fun androidx.compose.foundation.layout.RowScope.RepeatButton(enabled: Bo
         Icon(
             imageVector = icon,
             contentDescription = "播放模式，${mode.title}",
-            tint = Color.White.copy(alpha = if (mode == PlaybackMode.SHUFFLE) 0.50f else 1f),
+            tint = when {
+                !enabled -> TertiaryInk
+                mode == PlaybackMode.SHUFFLE -> SecondaryInk
+                mode == PlaybackMode.REPEAT_ONE -> accent
+                else -> PrimaryInk
+            },
             modifier = Modifier.size(19.dp),
         )
     }
@@ -311,12 +337,19 @@ private fun androidx.compose.foundation.layout.RowScope.TransportIcon(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = description,
-            tint = if (enabled) PrimaryInk else TertiaryInk,
-            modifier = Modifier.size(size),
-        )
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .border(1.dp, PrimaryInk.copy(alpha = 0.16f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = description,
+                tint = if (enabled) PrimaryInk else TertiaryInk,
+                modifier = Modifier.size(size),
+            )
+        }
     }
 }
 
@@ -324,6 +357,7 @@ private fun androidx.compose.foundation.layout.RowScope.TransportIcon(
 private fun PlayerProgressSlider(
     value: Long,
     duration: Long,
+    accent: Color,
     onEditing: (Long) -> Unit,
     onCommit: (Long) -> Unit,
 ) {
@@ -362,25 +396,27 @@ private fun PlayerProgressSlider(
             },
         contentAlignment = Alignment.CenterStart,
     ) {
+        val thumbSize = if (dragging) 14.dp else 9.dp
         val thumbOffset = with(density) { (widthPx * progress).toDp() }
+        val maxOffset = (with(density) { widthPx.toDp() } - thumbSize).coerceAtLeast(0.dp)
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(3.dp)
+                .height(2.5.dp)
                 .background(ProgressTrack, CircleShape),
         )
         Box(
             Modifier
                 .fillMaxWidth(progress)
-                .height(3.dp)
-                .background(PrimaryInk, CircleShape),
+                .height(2.5.dp)
+                .background(accent, CircleShape),
         )
         Box(
             Modifier
-                .offset(x = (thumbOffset - 5.5.dp).coerceAtLeast(0.dp))
-                .size(if (dragging) 16.5.dp else 11.dp)
+                .offset(x = (thumbOffset - thumbSize / 2).coerceIn(0.dp, maxOffset))
+                .size(thumbSize)
                 .shadow(2.dp, CircleShape)
-                .background(Color.White, CircleShape),
+                .background(accent, CircleShape),
         )
     }
 }
