@@ -23,7 +23,9 @@ val generateBuildCredentials by tasks.registering {
     val outputDir = generatedCredentialsDir.get().asFile
     val localCredFile = rootProject.file("../Sonar/Resources/BuildCredentials.json")
     outputs.dir(outputDir)
-    inputs.file(localCredFile).optional()
+    if (localCredFile.exists()) {
+        inputs.file(localCredFile)
+    }
     inputs.property("chkszKey", System.getenv("SONAR_CHKSZ_KEY") ?: "")
     inputs.property("neteaseCookie", System.getenv("SONAR_NETEASE_COOKIE") ?: "")
     inputs.property("wyToken", System.getenv("SONAR_WY_TOKEN") ?: "")
