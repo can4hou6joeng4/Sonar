@@ -16,6 +16,7 @@ struct OnlinePlaylistImportView: View {
     let library: LibraryStore
     var artworkService: ArtworkService? = nil
     var onImported: () -> Void = {}
+    var macAccent: Color = Color(red: 0xE8 / 255.0, green: 0xA7 / 255.0, blue: 0x7A / 255.0)
     var onClose: (() -> Void)? = nil
 
     private struct Request: Identifiable {
@@ -372,11 +373,19 @@ struct OnlinePlaylistImportView: View {
         #else
         HStack {
             Spacer()
-            Button(title, action: action)
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-                .disabled(!enabled)
-                .accessibilityIdentifier(id)
+            Button(action: action) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(Color(red: 0x0E / 255.0, green: 0x0E / 255.0, blue: 0x0E / 255.0))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .background(accent, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.defaultAction)
+            .disabled(!enabled)
+            .opacity(enabled ? 1 : 0.45)
+            .accessibilityIdentifier(id)
         }
         #endif
     }
@@ -483,7 +492,7 @@ struct OnlinePlaylistImportView: View {
         #if os(iOS)
         scheme.primary
         #else
-        .accentColor
+        macAccent
         #endif
     }
 

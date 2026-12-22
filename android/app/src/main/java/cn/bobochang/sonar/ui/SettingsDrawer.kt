@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,7 +79,7 @@ import cn.bobochang.sonar.ui.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 
-/** 对应 iOS `SettingsView`：从左侧滑出的设置抽屉。 */
+/** 对应 iOS `ProfileView`：既可作为「我的」Tab 嵌入展示，也可兼容抽屉模式。 */
 @Composable
 fun SettingsDrawer(
     container: AppContainer,
@@ -88,6 +89,8 @@ fun SettingsDrawer(
     onImportFiles: () -> Unit,
     onImportFolder: () -> Unit,
     modifier: Modifier = Modifier,
+    embedded: Boolean = false,
+    bottomPadding: Dp = 30.dp,
 ) {
     val vm: SettingsViewModel = viewModel(
         factory = viewModelFactory { initializer { SettingsViewModel(container) } },
@@ -117,33 +120,37 @@ fun SettingsDrawer(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp)
-                .padding(top = 6.dp),
+                .padding(horizontal = if (embedded) 18.dp else 4.dp)
+                .padding(top = if (embedded) 14.dp else 6.dp, bottom = if (embedded) 6.dp else 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier.size(44.dp).clickable(onClick = onClose),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = "关闭设置",
-                    tint = palette.ink,
-                    modifier = Modifier.size(17.dp),
-                )
+            if (!embedded) {
+                Box(
+                    modifier = Modifier.size(44.dp).clickable(onClick = onClose),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "关闭设置",
+                        tint = palette.ink,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
             }
             Text(
-                text = "设置",
+                text = if (embedded) "我的" else "设置",
                 color = palette.ink,
-                fontSize = 22.sp,
+                fontSize = if (embedded) 28.sp else 22.sp,
                 fontWeight = FontWeight.Bold,
             )
-            Spacer(Modifier.size(44.dp))
+            if (!embedded) {
+                Spacer(Modifier.size(44.dp))
+            }
         }
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 30.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = bottomPadding),
         ) {
             item(key = "appearance-title") { SectionTitle("外观") }
             item(key = "appearance") {

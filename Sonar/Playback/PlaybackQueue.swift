@@ -61,6 +61,8 @@ public struct PlaybackQueue: Sendable, Equatable {
 
     public var tracks: [Track] { effectiveEntries.map(\.track) }
 
+    public var entryIDs: [UUID] { effectiveEntries.map(\.id) }
+
     public var currentIndex: Int? {
         guard let currentEntryID else { return nil }
         return effectiveEntries.firstIndex { $0.id == currentEntryID }

@@ -1,5 +1,6 @@
 package cn.bobochang.sonar.ui.components
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -19,14 +20,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import cn.bobochang.sonar.ui.theme.LocalReduceMotion
 import cn.bobochang.sonar.ui.theme.LocalSonarPalette
 
-/** 加载占位块：轻微呼吸动画，对应 iOS `SkeletonBlock`。 */
+/** 加载占位块：柔和斜向扫光动画，对应 iOS `SkeletonBlock`。 */
 @Composable
 fun SkeletonBlock(
     width: Dp? = null,
@@ -35,20 +38,38 @@ fun SkeletonBlock(
 ) {
     val palette = LocalSonarPalette.current
     val reduceMotion = LocalReduceMotion.current
+    val base = if (palette.isDark) palette.elevated else palette.ink.copy(alpha = 0.09f)
+    val shape = RoundedCornerShape(cornerRadius)
+    if (reduceMotion) {
+        Box(
+            Modifier
+                .then(if (width != null) Modifier.width(width) else Modifier)
+                .height(height)
+                .clip(shape)
+                .background(base),
+        )
+        return
+    }
     val transition = rememberInfiniteTransition(label = "skeleton")
-    val alpha by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0.55f,
-        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-        label = "skeleton-alpha",
+    val progress by transition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(tween(1350, easing = LinearEasing), RepeatMode.Restart),
+        label = "skeleton-shimmer",
+    )
+    val highlight = if (palette.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
+    val brush = Brush.linearGradient(
+        colors = listOf(base, highlight, base),
+        start = Offset(progress * 420f - 140f, 0f),
+        end = Offset(progress * 420f + 140f, 96f),
     )
     Box(
         Modifier
             .then(if (width != null) Modifier.width(width) else Modifier)
             .height(height)
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(palette.elevated)
-            .alpha(if (reduceMotion) 1f else alpha),
+            .clip(shape)
+            .background(base)
+            .background(brush),
     )
 }
 

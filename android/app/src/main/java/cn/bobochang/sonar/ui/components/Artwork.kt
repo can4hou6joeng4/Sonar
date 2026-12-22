@@ -1,6 +1,7 @@
 package cn.bobochang.sonar.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -32,14 +33,19 @@ fun PlayerArtwork(
     circular: Boolean = false,
     cornerRadius: Dp = 10.dp,
     animatesChanges: Boolean = false,
+    darkSurface: Boolean = LocalSonarPalette.current.isDark,
+    showsOutline: Boolean = true,
 ) {
     val palette = LocalSonarPalette.current
     val shape = if (circular) CircleShape else RoundedCornerShape(cornerRadius)
+    val surfaceColor = if (darkSurface) Color(0xFF1D1D1D) else palette.elevated
+    val outline = if (darkSurface) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f)
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(palette.elevated),
+            .background(surfaceColor)
+            .then(if (showsOutline) Modifier.border(0.75.dp, outline, shape) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         val url = track?.coverUrl
@@ -74,11 +80,14 @@ fun Artwork(
     tint: Color? = null,
 ) {
     val palette = LocalSonarPalette.current
+    val shape = RoundedCornerShape(corner)
+    val outline = if (palette.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f)
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(corner))
-            .background(tint ?: palette.elevated),
+            .clip(shape)
+            .background(tint ?: palette.elevated)
+            .border(0.75.dp, outline, shape),
         contentAlignment = Alignment.Center,
     ) {
         if (!url.isNullOrBlank()) {
@@ -113,11 +122,13 @@ fun RemoteArtwork(
 ) {
     val palette = LocalSonarPalette.current
     val shape = if (circular) CircleShape else RoundedCornerShape(cornerRadius)
+    val outline = if (palette.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f)
     Box(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(palette.elevated),
+            .background(palette.elevated)
+            .border(0.75.dp, outline, shape),
         contentAlignment = Alignment.Center,
     ) {
         if (!url.isNullOrBlank()) {

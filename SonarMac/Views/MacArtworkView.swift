@@ -8,13 +8,17 @@ struct MacArtworkView: View {
     var service: ArtworkService? = nil
     var size: CGFloat = 48
     var radius: CGFloat = 10
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var image: NSImage?
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         ZStack {
-            RoundedRectangle(cornerRadius: radius).fill(.quaternary)
+            shape.fill(.quaternary)
             if let image {
                 Image(nsImage: image).resizable().scaledToFill()
+                    .transition(.opacity)
             } else if let url, let remoteURL = URL(string: url) {
                 AsyncImage(url: remoteURL) { result in
                     if let image = result.image { image.resizable().scaledToFill() }
@@ -23,14 +27,26 @@ struct MacArtworkView: View {
             } else { placeholder }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: radius))
+        .clipShape(shape)
+        .overlay {
+            shape.strokeBorder(
+                colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.08),
+                lineWidth: 0.75
+            )
+        }
         .accessibilityHidden(true)
         .task(id: track?.musicID) {
             image = nil
             guard let track, let service else { return }
             let result = try? await service.image(for: track)
             guard !Task.isCancelled else { return }
-            image = result
+            if reduceMotion {
+                image = result
+            } else {
+                withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.25)) {
+                    image = result
+                }
+            }
         }
     }
 

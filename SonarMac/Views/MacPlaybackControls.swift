@@ -3,6 +3,7 @@ import SwiftUI
 /// A compact control group sharing the app's root playback service.
 struct MacPlaybackControls: View {
     let playback: PlaybackService
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var playLabel: String {
         if case .failed = playback.state { return "重试播放" }
@@ -77,6 +78,7 @@ struct MacPlaybackControls: View {
                 Image(systemName: volumeSymbol)
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                     .frame(width: 12)
                     .accessibilityHidden(true)
                 Slider(value: Binding(get: { playback.volume }, set: { playback.setVolume($0) }), in: 0...1)
@@ -87,9 +89,14 @@ struct MacPlaybackControls: View {
             }
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(.quaternary, in: Capsule())
+        .padding(.horizontal, 7)
+        .padding(.vertical, 3)
+        .background(Color.white.opacity(0.07), in: Capsule())
+        .overlay {
+            Capsule()
+                .strokeBorder(Color.white.opacity(0.09), lineWidth: 0.75)
+                .allowsHitTesting(false)
+        }
         .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("播放控制")
@@ -98,6 +105,8 @@ struct MacPlaybackControls: View {
     private func controlIcon(_ symbol: String) -> some View {
         Image(systemName: symbol)
             .font(.system(size: 11, weight: .medium))
+            .offset(x: symbol == "play.fill" ? 0.8 : 0)
+            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
             .frame(width: 20, height: 24)
             .contentShape(Rectangle())
     }

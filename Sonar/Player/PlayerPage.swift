@@ -357,6 +357,7 @@ struct PlayerPage: View {
     @State private var shareCardImage: UIImage?
     @Environment(\.artworkService) private var artworkService
     @State private var presentedSheet: PresentedSheet?
+    @State private var likeBurstTrigger = 0
 
     private var personalPlaylist: Playlist? { personalPlaylists.first }
 
@@ -369,6 +370,7 @@ struct PlayerPage: View {
                     selectedSurface: selectedSurface,
                     onClose: closePlayer,
                     isCollected: isCurrentTrackCollected,
+                    likeBurstTrigger: likeBurstTrigger,
                     onToggleCollection: {
                         guard let track = playbackService.queue.current else { return }
                         toggleCollection(of: track)
@@ -516,6 +518,7 @@ struct PlayerPage: View {
             toastCenter: toastCenter,
             playbackService: playbackService
         )
+        likeBurstTrigger += 1
     }
 }
 
@@ -528,8 +531,12 @@ private struct PlayerSurfaceContent: View {
 
     @Environment(\.sonarReduceMotion) private var reduceMotion
     @Environment(PlaybackService.self) private var playbackService
+    @Environment(\.artworkService) private var artworkService
     @Environment(\.m3Scheme) private var scheme
+    @Namespace private var coverNamespace
     @State private var lyricsOffset: TimeInterval = 0
+    @State private var sharedCoverImage: UIImage?
+    @State private var coverRequests = ArtworkRequestGate()
 
     private var currentMusicID: String? { playbackService.queue.current?.musicID }
 
@@ -540,6 +547,8 @@ private struct PlayerSurfaceContent: View {
                     VStack(spacing: 0) {
                         AlbumFace(
                             expansionProgress: pullController.pull,
+                            sharedImage: sharedCoverImage,
+                            coverNamespace: coverNamespace,
                             onCoverAction: onShowLyrics
                         )
                         .playerDismissGesture(controller: pullController)
@@ -550,7 +559,12 @@ private struct PlayerSurfaceContent: View {
 
                 if selectedSurface == .lyrics {
                     VStack(spacing: 0) {
-                        PlayerMetadata(compact: true)
+                        PlayerMetadata(
+                            compact: true,
+                            sharedImage: sharedCoverImage,
+                            coverNamespace: coverNamespace,
+                            onCoverTap: onShowArtwork
+                        )
                         KaraokeLyricsView(
                             lyrics: lyricsModel.karaoke,
                             errorMessage: lyricsModel.errorMessage,
@@ -570,12 +584,23 @@ private struct PlayerSurfaceContent: View {
                 }
             }
             .animation(
-                reduceMotion ? .easeOut(duration: AppMotion.short) : AppMotion.emphasized(duration: AppMotion.medium, reduceMotion: false),
+                reduceMotion ? .easeOut(duration: AppMotion.short) : AppMotion.smoothOut(duration: 0.34, reduceMotion: false),
                 value: selectedSurface
             )
         }
         .task(id: currentMusicID) {
             lyricsOffset = LyricsOffsetStore.offset(for: currentMusicID)
+            let request = coverRequests.begin(trackID: currentMusicID)
+            guard let track = playbackService.queue.current, let artworkService else {
+                sharedCoverImage = nil
+                return
+            }
+            let loaded = try? await artworkService.image(for: track)
+            coverRequests.commit(request, currentTrackID: playbackService.queue.current?.musicID) {
+                withAnimation(AppMotion.emphasized(duration: 0.32, reduceMotion: reduceMotion)) {
+                    sharedCoverImage = loaded
+                }
+            }
         }
     }
 }
@@ -584,6 +609,7 @@ private struct PlayerTopBar: View {
     let selectedSurface: PlayerSurface
     let onClose: () -> Void
     let isCollected: Bool
+    let likeBurstTrigger: Int
     let onToggleCollection: () -> Void
 
     @Environment(PlaybackService.self) private var playbackService
@@ -634,6 +660,7 @@ private struct PlayerTopBar: View {
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(isCollected ? scheme.primary : palette.ink)
                     .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                    .sonarLikeBurst(trigger: likeBurstTrigger, color: scheme.primary)
                     .frame(width: 38, height: 38)
                     .background(Circle().strokeBorder(palette.topControlBorder, lineWidth: 1))
                     .frame(
@@ -654,6 +681,9 @@ private struct PlayerTopBar: View {
 
 private struct PlayerMetadata: View {
     let compact: Bool
+    var sharedImage: UIImage? = nil
+    var coverNamespace: Namespace.ID? = nil
+    var onCoverTap: (() -> Void)? = nil
 
     @Environment(PlaybackService.self) private var playbackService
     @Environment(\.playerPalette) private var palette
@@ -662,12 +692,7 @@ private struct PlayerMetadata: View {
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             if compact {
-                PlayerArtwork(
-                    track: playbackService.queue.current,
-                    size: 46,
-                    cornerRadius: 6
-                )
-                .accessibilityHidden(true)
+                compactCover
             }
 
             VStack(alignment: .leading, spacing: compact ? 3 : 5) {
@@ -676,14 +701,15 @@ private struct PlayerMetadata: View {
                     .tracking(compact ? -0.2 : -0.6)
                     .foregroundStyle(palette.ink)
                     .lineLimit(1)
-                    .id(playbackService.queue.current?.musicID ?? "empty-title")
-                    .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
-                    .clipped()
+                    .id("title-\(playbackService.queue.current?.musicID ?? "empty")")
+                    .transition(.sonarTextSwap(reduceMotion: reduceMotion))
 
                 Text(playbackService.queue.current?.artist ?? "选择歌曲开始播放")
                     .font(.system(size: compact ? 13 : 15, weight: .regular))
                     .foregroundStyle(palette.ink.opacity(0.84))
                     .lineLimit(1)
+                    .id("artist-\(playbackService.queue.current?.musicID ?? "empty")")
+                    .transition(.sonarTextSwap(reduceMotion: reduceMotion))
 
                 if !compact {
                     Text(metaLine)
@@ -691,10 +717,15 @@ private struct PlayerMetadata: View {
                         .tracking(0.4)
                         .foregroundStyle(palette.muted)
                         .lineLimit(1)
+                        .id("meta-\(playbackService.queue.current?.musicID ?? "empty")")
+                        .transition(.sonarTextSwap(reduceMotion: reduceMotion))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .animation(AppMotion.emphasized(duration: 0.42, reduceMotion: reduceMotion), value: playbackService.queue.current?.musicID)
+            .animation(
+                AppMotion.smoothOut(duration: AppMotion.textSwap, reduceMotion: reduceMotion),
+                value: playbackService.queue.current?.musicID
+            )
         }
         .padding(.horizontal, 24)
         .padding(.top, 8)
@@ -707,5 +738,39 @@ private struct PlayerMetadata: View {
         let album = track.album.isEmpty ? "SINGLE" : track.album
         let source = track.source == .local ? "LOCAL" : "ONLINE"
         return "\(album) · \(source)"
+    }
+
+    @ViewBuilder
+    private var compactCover: some View {
+        let artwork = SharedCoverArtwork(
+            image: sharedImage,
+            trackID: playbackService.queue.current?.musicID,
+            cornerRadius: 6
+        )
+        if let onCoverTap {
+            Button {
+                AppHaptics.light()
+                onCoverTap()
+            } label: {
+                if let coverNamespace, !reduceMotion {
+                    artwork
+                        .matchedGeometryEffect(id: "player-shared-cover", in: coverNamespace)
+                        .frame(width: 46, height: 46)
+                } else {
+                    artwork.frame(width: 46, height: 46)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("返回封面舞台")
+        } else if let coverNamespace, !reduceMotion {
+            artwork
+                .matchedGeometryEffect(id: "player-shared-cover", in: coverNamespace)
+                .frame(width: 46, height: 46)
+                .accessibilityHidden(true)
+        } else {
+            artwork
+                .frame(width: 46, height: 46)
+                .accessibilityHidden(true)
+        }
     }
 }

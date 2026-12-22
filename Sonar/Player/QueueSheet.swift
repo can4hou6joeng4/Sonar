@@ -23,16 +23,25 @@ enum QueueDragMetrics {
 struct QueueDisplayItem: Identifiable {
     let index: Int
     let track: Track
+    let stableKey: String
 
-    var id: Int { index }
+    var id: String { stableKey }
 }
 
 struct QueueProjection {
     let current: QueueDisplayItem?
     let upcoming: [QueueDisplayItem]
 
-    init(tracks: [Track], currentIndex: Int?) {
-        let items = tracks.enumerated().map { QueueDisplayItem(index: $0.offset, track: $0.element) }
+    init(tracks: [Track], currentIndex: Int?, entryIDs: [UUID]? = nil) {
+        let items = tracks.enumerated().map { offset, track -> QueueDisplayItem in
+            let key: String
+            if let entryIDs, entryIDs.indices.contains(offset) {
+                key = entryIDs[offset].uuidString
+            } else {
+                key = "\(track.musicID)#\(offset)"
+            }
+            return QueueDisplayItem(index: offset, track: track, stableKey: key)
+        }
         guard let currentIndex, items.indices.contains(currentIndex) else {
             current = nil
             upcoming = items
@@ -128,7 +137,8 @@ struct QueueFace: View {
     private var projection: QueueProjection {
         QueueProjection(
             tracks: playbackService.queue.tracks,
-            currentIndex: playbackService.queue.currentIndex
+            currentIndex: playbackService.queue.currentIndex,
+            entryIDs: playbackService.queue.entryIDs
         )
     }
 
@@ -239,10 +249,21 @@ struct QueueFace: View {
                             displayPosition: position,
                             displayCount: projection.upcoming.count
                         )
-                        .id(item.index)
+                        .transition(
+                            reduceMotion
+                                ? .opacity
+                                : .asymmetric(
+                                    insertion: .opacity.combined(with: .offset(y: -8)),
+                                    removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+                                )
+                        )
                     }
                 }
             }
+            .animation(
+                AppMotion.smoothOut(duration: 0.24, reduceMotion: reduceMotion),
+                value: projection.upcoming.map(\.id)
+            )
         }
         .scrollIndicators(.visible)
         .coordinateSpace(name: "ncm-player-queue")
@@ -342,21 +363,26 @@ struct QueueFace: View {
     ) -> some View {
         let track = item.track
         let index = item.index
-        let destination = drag.map {
-            QueueDragMetrics.destination(
-                from: $0.sourcePosition,
-                translation: $0.translation,
+        let isDraggingRow = drag?.entryID == item.id
+        let activeSourcePosition = drag.flatMap { activeDrag in
+            projection.upcoming.firstIndex { $0.id == activeDrag.entryID }
+        }
+        let destination = (drag != nil && activeSourcePosition != nil)
+            ? QueueDragMetrics.destination(
+                from: activeSourcePosition!,
+                translation: drag!.translation,
                 count: displayCount
             )
-        } ?? displayPosition
-        let offset = drag.map {
-            QueueDragMetrics.rowOffset(
+            : displayPosition
+        let offset: CGFloat = {
+            guard let drag, let sourcePos = activeSourcePosition else { return 0 }
+            return QueueDragMetrics.rowOffset(
                 index: displayPosition,
-                source: $0.sourcePosition,
+                source: sourcePos,
                 destination: destination,
-                translation: $0.translation
+                translation: drag.translation
             )
-        } ?? 0
+        }()
 
         return HStack(spacing: 10) {
             Button {
@@ -396,7 +422,9 @@ struct QueueFace: View {
 
             Menu {
                 Button("移出待播放", systemImage: "text.badge.minus", role: .destructive) {
-                    Task { await playbackService.removeQueueItem(at: index) }
+                    Task {
+                        await playbackService.removeQueueItem(at: index)
+                    }
                 }
             } label: {
                 Image(systemName: "ellipsis")
@@ -409,19 +437,33 @@ struct QueueFace: View {
         .padding(.horizontal, NCMDesignTokens.Layout.horizontalPadding)
         .padding(.vertical, 5)
         .frame(minHeight: QueueDragMetrics.rowHeight)
-        .background(.white.opacity(drag?.sourceIndex == index ? 0.10 : 0))
+        .background(
+            RoundedRectangle(cornerRadius: isDraggingRow ? 12 : 0, style: .continuous)
+                .fill(.white.opacity(isDraggingRow ? 0.11 : 0))
+                .padding(.horizontal, isDraggingRow ? 6 : 0)
+        )
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(.white.opacity(0.10))
+                .fill(.white.opacity(isDraggingRow ? 0 : 0.10))
                 .frame(height: 0.5)
                 .padding(.horizontal, NCMDesignTokens.Layout.horizontalPadding)
         }
-        .offset(y: offset)
-        .zIndex(drag?.sourceIndex == index ? 2 : 1)
+        .scaleEffect(isDraggingRow && !reduceMotion ? 1.018 : 1.0)
+        .shadow(
+            color: .black.opacity(isDraggingRow ? 0.32 : 0),
+            radius: isDraggingRow ? 14 : 0,
+            y: isDraggingRow ? 8 : 0
+        )
         .animation(
-            drag?.sourceIndex == index || reduceMotion
+            AppMotion.smoothOut(duration: 0.16, reduceMotion: reduceMotion),
+            value: isDraggingRow
+        )
+        .offset(y: offset)
+        .zIndex(isDraggingRow ? 2 : 1)
+        .animation(
+            drag == nil || isDraggingRow || reduceMotion
                 ? nil
-                : .timingCurve(0.2, 0, 0, 1, duration: AppMotion.queueReorder),
+                : AppMotion.smoothOut(duration: AppMotion.queueReorder, reduceMotion: false),
             value: offset
         )
     }
@@ -429,35 +471,65 @@ struct QueueFace: View {
     private func reorderGesture(item: QueueDisplayItem, displayPosition: Int) -> some Gesture {
         DragGesture(minimumDistance: 2, coordinateSpace: .named("ncm-player-queue"))
             .onChanged { value in
-                if drag == nil {
-                    drag = DragState(
-                        sourceIndex: item.index,
-                        sourcePosition: displayPosition,
-                        translation: 0
-                    )
+                let upcoming = projection.upcoming
+                guard let currentSourcePos = upcoming.firstIndex(where: { $0.id == item.id }) else {
+                    drag = nil
+                    return
                 }
-                guard drag?.sourceIndex == item.index else { return }
+                if drag == nil {
+                    AppHaptics.light()
+                    drag = DragState(entryID: item.id, translation: 0)
+                }
+                guard drag?.entryID == item.id else { return }
+                let previousDest = QueueDragMetrics.destination(
+                    from: currentSourcePos,
+                    translation: drag?.translation ?? 0,
+                    count: upcoming.count
+                )
+                let nextDest = QueueDragMetrics.destination(
+                    from: currentSourcePos,
+                    translation: value.translation.height,
+                    count: upcoming.count
+                )
+                if previousDest != nextDest {
+                    AppHaptics.selection()
+                }
                 drag?.translation = value.translation.height
             }
             .onEnded { value in
-                guard let drag, drag.sourceIndex == item.index else {
+                guard let activeDrag = drag, activeDrag.entryID == item.id else {
+                    self.drag = nil
+                    return
+                }
+                let upcoming = projection.upcoming
+                guard let currentSourcePos = upcoming.firstIndex(where: { $0.id == item.id }) else {
                     self.drag = nil
                     return
                 }
                 let destinationPosition = QueueDragMetrics.destination(
-                    from: displayPosition,
+                    from: currentSourcePos,
                     translation: value.translation.height,
-                    count: projection.upcoming.count
+                    count: upcoming.count
                 )
-                self.drag = nil
-                guard destinationPosition != displayPosition,
-                      projection.upcoming.indices.contains(destinationPosition)
-                else { return }
-                let destinationIndex = projection.upcoming[destinationPosition].index
-                playbackService.moveQueueItems(
-                    fromOffsets: IndexSet(integer: item.index),
-                    toOffset: QueueDragMetrics.insertionOffset(from: item.index, to: destinationIndex)
-                )
+                guard destinationPosition != currentSourcePos,
+                      upcoming.indices.contains(destinationPosition)
+                else {
+                    withAnimation(AppMotion.smoothOut(duration: 0.18, reduceMotion: reduceMotion)) {
+                        self.drag = nil
+                    }
+                    return
+                }
+                let sourceIndex = upcoming[currentSourcePos].index
+                let destinationIndex = upcoming[destinationPosition].index
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    self.drag = nil
+                    playbackService.moveQueueItems(
+                        fromOffsets: IndexSet(integer: sourceIndex),
+                        toOffset: QueueDragMetrics.insertionOffset(from: sourceIndex, to: destinationIndex)
+                    )
+                }
             }
     }
 
@@ -475,8 +547,7 @@ struct QueueFace: View {
 
 private extension QueueFace {
     struct DragState {
-        let sourceIndex: Int
-        let sourcePosition: Int
+        let entryID: String
         var translation: CGFloat
     }
 }

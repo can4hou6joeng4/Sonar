@@ -91,12 +91,20 @@ struct NCMMiniPlayer: View {
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(scheme.onSurface)
                             .lineLimit(1)
+                            .id("mini-title-\(playbackService.queue.current?.musicID ?? "empty")")
+                            .transition(.sonarTextSwap(reduceMotion: reduceMotion))
                         Text(subtitle)
                             .font(.caption2)
                             .foregroundStyle(scheme.onSurfaceVariant)
                             .lineLimit(1)
+                            .id("mini-sub-\(playbackService.queue.current?.musicID ?? "empty")")
+                            .transition(.sonarTextSwap(reduceMotion: reduceMotion))
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .animation(
+                        AppMotion.smoothOut(duration: AppMotion.textSwap, reduceMotion: reduceMotion),
+                        value: playbackService.queue.current?.musicID
+                    )
                 }
                 .contentShape(Rectangle())
             }

@@ -4,9 +4,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -22,13 +25,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.bobochang.sonar.ui.theme.AppMotion
+import cn.bobochang.sonar.ui.theme.LocalReduceMotion
 import cn.bobochang.sonar.ui.theme.LocalSonarPalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -64,27 +66,45 @@ fun ProvideToast(controller: ToastController, content: @Composable () -> Unit) {
 @Composable
 fun ToastOverlay(controller: ToastController, modifier: Modifier = Modifier) {
     val palette = LocalSonarPalette.current
+    val reduceMotion = LocalReduceMotion.current
+    val outlineColor = if (palette.isDark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f)
+    var renderedMessage by remember { mutableStateOf("") }
+    controller.message?.let { renderedMessage = it }
     Box(modifier, contentAlignment = Alignment.BottomCenter) {
         AnimatedVisibility(
             visible = controller.message != null,
-            enter = fadeIn(tween(AppMotion.SHORT, easing = AppMotion.emphasized)) +
-                slideInVertically(tween(AppMotion.SHORT, easing = AppMotion.emphasized)) { it / 2 },
-            exit = fadeOut(tween(AppMotion.SHORT)) +
-                slideOutVertically(tween(AppMotion.SHORT)) { it / 2 },
+            enter = if (reduceMotion) {
+                fadeIn(tween(AppMotion.SHORT))
+            } else {
+                fadeIn(tween(AppMotion.TOAST_IN, easing = AppMotion.smoothOut)) +
+                    scaleIn(tween(AppMotion.TOAST_IN, easing = AppMotion.smoothOut), initialScale = 0.96f) +
+                    slideInVertically(tween(AppMotion.TOAST_IN, easing = AppMotion.smoothOut)) { it / 3 }
+            },
+            exit = if (reduceMotion) {
+                fadeOut(tween(AppMotion.SHORT))
+            } else {
+                fadeOut(tween(AppMotion.TOAST_OUT, easing = AppMotion.smoothOut)) +
+                    scaleOut(tween(AppMotion.TOAST_OUT, easing = AppMotion.smoothOut), targetScale = 0.98f) +
+                    slideOutVertically(tween(AppMotion.TOAST_OUT, easing = AppMotion.smoothOut)) { it / 4 }
+            },
         ) {
-            val message = controller.message ?: ""
-            Text(
-                text = message,
+            Box(
                 modifier = Modifier
                     .shadow(12.dp, CircleShape)
                     .background(palette.elevated, CircleShape)
-                    .padding(horizontal = 18.dp)
-                    .heightIn(min = 44.dp),
-                color = palette.ink,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 44.sp,
-            )
+                    .border(0.75.dp, outlineColor, CircleShape)
+                    .heightIn(min = 44.dp)
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = renderedMessage,
+                    color = palette.ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 18.sp,
+                )
+            }
         }
     }
 }

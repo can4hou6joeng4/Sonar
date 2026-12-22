@@ -117,7 +117,7 @@ fun LibraryScreen(
             .background(palette.background)
             .padding(top = statusTop),
     ) {
-        // 顶部 NavigationBar：高 44dp，左侧齿轮设置，右侧选择/取消
+        // 顶部 NavigationBar：高 44dp，标题与歌单/筛选/选择操作（设置入口已收敛至底部「我的」Tab）
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -125,21 +125,14 @@ fun LibraryScreen(
                 .padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val interaction = remember { MutableInteractionSource() }
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .then(circleIconPress(interaction, 38.dp))
-                    .clickable(interactionSource = interaction, indication = null, onClick = onOpenSettings),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Settings,
-                    contentDescription = "设置",
-                    tint = palette.ink,
-                    modifier = Modifier.size(19.dp),
-                )
-            }
+            Text(
+                text = "LIBRARY",
+                color = palette.secondaryInk,
+                fontSize = 11.sp,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                letterSpacing = 1.sp,
+                fontWeight = FontWeight.Medium,
+            )
 
             Spacer(Modifier.weight(1f))
             androidx.compose.material3.IconButton(onClick = { showPlaylists = true }) {

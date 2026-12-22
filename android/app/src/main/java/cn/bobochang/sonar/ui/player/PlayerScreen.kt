@@ -1,10 +1,22 @@
 @file:OptIn(
+    androidx.compose.animation.ExperimentalSharedTransitionApi::class,
     androidx.compose.foundation.ExperimentalFoundationApi::class,
     androidx.compose.material3.ExperimentalMaterial3Api::class,
 )
 
 package cn.bobochang.sonar.ui.player
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,11 +86,15 @@ import cn.bobochang.sonar.playback.PlaybackMode
 import cn.bobochang.sonar.playback.PlayerUiState
 import cn.bobochang.sonar.ui.components.LocalToast
 import cn.bobochang.sonar.ui.components.PlayerArtwork
+import cn.bobochang.sonar.ui.theme.AppMotion
 import cn.bobochang.sonar.ui.theme.DarkPalette
+import cn.bobochang.sonar.ui.theme.LikeBurstOverlay
 import cn.bobochang.sonar.ui.theme.LocalReduceMotion
 import cn.bobochang.sonar.ui.theme.SonarBaseTextStyle
 import cn.bobochang.sonar.ui.theme.bouncePress
 import cn.bobochang.sonar.ui.theme.circleIconPress
+import cn.bobochang.sonar.ui.theme.iconSwapTransform
+import cn.bobochang.sonar.ui.theme.textSwapTransform
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -121,6 +137,7 @@ fun PlayerScreen(
     var lyricsError by remember(track?.musicId) { mutableStateOf<String?>(null) }
     var lyricsOffset by remember(track?.musicId) { mutableFloatStateOf(0f) }
     var isCollected by remember(track?.musicId) { mutableStateOf(false) }
+    var likeBurstTrigger by remember { mutableIntStateOf(0) }
     val sleepRemaining by container.playerConnection.sleepRemainingMs.collectAsStateWithLifecycle()
 
     LaunchedEffect(track?.musicId) {
@@ -144,97 +161,121 @@ fun PlayerScreen(
             PlayerTopBar(
                 surface = surface,
                 isCollected = isCollected,
+                likeBurstTrigger = likeBurstTrigger,
                 hasTrack = track != null,
                 accent = accent,
-                onClose = {
-                    onSurfaceChange(PlayerSurface.ARTWORK)
-                    onClose()
-                },
+                onClose = onClose,
                 onToggleCollection = {
                     val value = track ?: return@PlayerTopBar
                     scope.launch {
                         val added = container.library.toggleFavorite(value)
                         isCollected = added
+                        if (added) likeBurstTrigger += 1
                         toast.show(if (added) "已收藏" else "已取消收藏")
                     }
                 },
             )
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (surface) {
-                    PlayerSurface.ARTWORK -> Column(Modifier.fillMaxSize()) {
-                        AlbumFace(
-                            track = track,
-                            isPlaying = state.isPlaying,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .pointerInput(Unit) {
-                                    awaitEachGesture {
-                                        val down = awaitFirstDown(requireUnconsumed = false)
-                                        val tracker = VelocityTracker()
-                                        tracker.addPosition(down.uptimeMillis, down.position)
-                                        var vertical = 0f
-                                        var horizontal = 0f
-                                        var active = false
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                            tracker.addPosition(change.uptimeMillis, change.position)
-                                            if (!change.pressed) break
-                                            val delta = change.positionChange()
-                                            vertical += delta.y
-                                            horizontal += delta.x
-                                            if (!active) {
-                                                val slop = viewConfiguration.touchSlop
-                                                if (kotlin.math.abs(vertical) > slop &&
-                                                    kotlin.math.abs(vertical) > kotlin.math.abs(horizontal)
-                                                ) {
-                                                    active = true
-                                                } else if (kotlin.math.abs(horizontal) > slop) {
-                                                    break
+                val reduceMotion = LocalReduceMotion.current
+                SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                    AnimatedContent(
+                        targetState = surface,
+                        transitionSpec = {
+                            val spec = if (reduceMotion) {
+                                fadeIn(tween(AppMotion.SHORT)) togetherWith fadeOut(tween(AppMotion.SHORT))
+                            } else {
+                                fadeIn(tween(260, easing = AppMotion.smoothOut)) togetherWith
+                                    fadeOut(tween(200, easing = AppMotion.smoothOut))
+                            }
+                            spec using SizeTransform(clip = false)
+                        },
+                        label = "player-surface-transition",
+                    ) { activeSurface ->
+                        when (activeSurface) {
+                            PlayerSurface.ARTWORK -> Column(Modifier.fillMaxSize()) {
+                                AlbumFace(
+                                    track = track,
+                                    isPlaying = state.isPlaying,
+                                    sharedTransitionScope = this@SharedTransitionLayout,
+                                    animatedVisibilityScope = this@AnimatedContent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .pointerInput(Unit) {
+                                            awaitEachGesture {
+                                                val down = awaitFirstDown(requireUnconsumed = false)
+                                                val tracker = VelocityTracker()
+                                                tracker.addPosition(down.uptimeMillis, down.position)
+                                                var vertical = 0f
+                                                var horizontal = 0f
+                                                var active = false
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                    tracker.addPosition(change.uptimeMillis, change.position)
+                                                    if (!change.pressed) break
+                                                    val delta = change.positionChange()
+                                                    vertical += delta.y
+                                                    horizontal += delta.x
+                                                    if (!active) {
+                                                        val slop = viewConfiguration.touchSlop
+                                                        if (kotlin.math.abs(vertical) > slop &&
+                                                            kotlin.math.abs(vertical) > kotlin.math.abs(horizontal)
+                                                        ) {
+                                                            active = true
+                                                        } else if (kotlin.math.abs(horizontal) > slop) {
+                                                            break
+                                                        }
+                                                    }
+                                                    if (active) {
+                                                        change.consume()
+                                                        onDismissDrag(delta.y)
+                                                    }
+                                                }
+                                                if (active) {
+                                                    onDismissRelease(tracker.calculateVelocity().y)
                                                 }
                                             }
-                                            if (active) {
-                                                change.consume()
-                                                onDismissDrag(delta.y)
-                                            }
-                                        }
-                                        if (active) {
-                                            onDismissRelease(tracker.calculateVelocity().y)
-                                        }
-                                    }
-                                },
-                            onClick = { onSurfaceChange(PlayerSurface.LYRICS) },
-                        )
-                        PlayerMetadata(track = track, compact = false)
-                    }
+                                        },
+                                    onClick = { onSurfaceChange(PlayerSurface.LYRICS) },
+                                )
+                                PlayerMetadata(track = track, compact = false)
+                            }
 
-                    PlayerSurface.LYRICS -> Column(Modifier.fillMaxSize()) {
-                        PlayerMetadata(track = track, compact = true)
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            KaraokeLyricsView(
-                                lyrics = karaoke,
-                                errorMessage = lyricsError,
-                                positionMs = state.positionMs,
-                                isPlaying = state.isPlaying,
-                                isBuffering = state.isLoading,
-                                timeOffsetSeconds = lyricsOffset,
-                                isVisible = true,
-                                onSeekTo = { container.playerConnection.seekTo(it) },
+                            PlayerSurface.LYRICS -> Column(Modifier.fillMaxSize()) {
+                                PlayerMetadata(
+                                    track = track,
+                                    compact = true,
+                                    sharedTransitionScope = this@SharedTransitionLayout,
+                                    animatedVisibilityScope = this@AnimatedContent,
+                                    onCoverClick = { onSurfaceChange(PlayerSurface.ARTWORK) },
+                                )
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    KaraokeLyricsView(
+                                        lyrics = karaoke,
+                                        errorMessage = lyricsError,
+                                        positionMs = state.positionMs,
+                                        isPlaying = state.isPlaying,
+                                        isBuffering = state.isLoading,
+                                        timeOffsetSeconds = lyricsOffset,
+                                        isVisible = true,
+                                        onSeekTo = { container.playerConnection.seekTo(it) },
+                                    )
+                                }
+                            }
+
+                            PlayerSurface.QUEUE -> QueueFace(
+                                state = state,
+                                onSelect = { container.playerConnection.selectQueueItem(it) },
+                                onRemove = { container.playerConnection.removeQueueItem(it) },
+                                onClearUpcoming = { container.playerConnection.clearUpcoming() },
+                                onMove = { from, insertion -> container.playerConnection.moveQueueItems(from, insertion) },
+                                onToggle = { container.playerConnection.toggle() },
+                                onRetry = { container.playerConnection.retry() },
                             )
                         }
                     }
-
-                    PlayerSurface.QUEUE -> QueueFace(
-                        state = state,
-                        onSelect = { container.playerConnection.selectQueueItem(it) },
-                        onRemove = { container.playerConnection.removeQueueItem(it) },
-                        onClearUpcoming = { container.playerConnection.clearUpcoming() },
-                        onMove = { from, insertion -> container.playerConnection.moveQueueItems(from, insertion) },
-                        onToggle = { container.playerConnection.toggle() },
-                        onRetry = { container.playerConnection.retry() },
-                    )
                 }
             }
 
@@ -378,6 +419,7 @@ fun PlayerScreen(
 private fun PlayerTopBar(
     surface: PlayerSurface,
     isCollected: Boolean,
+    likeBurstTrigger: Int,
     hasTrack: Boolean,
     accent: Color,
     onClose: () -> Unit,
@@ -403,13 +445,15 @@ private fun PlayerTopBar(
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f),
         )
-        IconCircle(
-            icon = if (isCollected) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            description = if (isCollected) "取消收藏" else "收藏歌曲",
-            onClick = onToggleCollection,
-            enabled = hasTrack,
-            tint = if (isCollected) accent else PrimaryInk,
-        )
+        LikeBurstOverlay(trigger = likeBurstTrigger, color = accent) {
+            IconCircle(
+                icon = if (isCollected) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                description = if (isCollected) "取消收藏" else "收藏歌曲",
+                onClick = onToggleCollection,
+                enabled = hasTrack,
+                tint = if (isCollected) accent else PrimaryInk,
+            )
+        }
     }
 }
 
@@ -440,12 +484,19 @@ private fun IconCircle(
                 .border(1.dp, PrimaryInk.copy(alpha = 0.16f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = description,
-                tint = if (enabled) tint else TertiaryInk,
-                modifier = Modifier.size(20.dp),
-            )
+            val reduceMotion = LocalReduceMotion.current
+            AnimatedContent(
+                targetState = icon,
+                transitionSpec = { iconSwapTransform(reduceMotion) },
+                label = "icon-circle",
+            ) { currentIcon ->
+                Icon(
+                    imageVector = currentIcon,
+                    contentDescription = description,
+                    tint = if (enabled) tint else TertiaryInk,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         }
     }
 }
@@ -454,6 +505,8 @@ private fun IconCircle(
 private fun AlbumFace(
     track: Track?,
     isPlaying: Boolean,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -462,13 +515,31 @@ private fun AlbumFace(
         contentAlignment = Alignment.Center,
     ) {
         val size = minOf(maxWidth - 48.dp, maxHeight - 24.dp, 336.dp).coerceAtLeast(0.dp)
-        val scale = if (isPlaying) 1f else 0.98f
+        val reduceMotion = LocalReduceMotion.current
+        val targetScale = if (isPlaying || reduceMotion) 1f else 0.975f
+        val scale by animateFloatAsState(
+            targetValue = targetScale,
+            animationSpec = AppMotion.standardSpring,
+            label = "album-play-scale",
+        )
+        val sharedModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null && !reduceMotion) {
+            with(sharedTransitionScope) {
+                Modifier.sharedElement(
+                    state = rememberSharedContentState(key = "player-shared-cover"),
+                    animatedVisibilityScope = animatedVisibilityScope,
+                )
+            }
+        } else {
+            Modifier
+        }
         PlayerArtwork(
             track = track,
             size = size,
             cornerRadius = 12.dp,
             animatesChanges = true,
-            modifier = Modifier
+            darkSurface = true,
+            showsOutline = false,
+            modifier = sharedModifier
                 .graphicsLayer {
                     scaleX = scale
                     scaleY = scale
@@ -485,7 +556,14 @@ private fun AlbumFace(
 }
 
 @Composable
-private fun PlayerMetadata(track: Track?, compact: Boolean) {
+private fun PlayerMetadata(
+    track: Track?,
+    compact: Boolean,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    onCoverClick: (() -> Unit)? = null,
+) {
+    val reduceMotion = LocalReduceMotion.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -496,33 +574,59 @@ private fun PlayerMetadata(track: Track?, compact: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (compact) {
-            PlayerArtwork(track = track, size = 48.dp, cornerRadius = 6.dp)
+            val sharedModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null && !reduceMotion) {
+                with(sharedTransitionScope) {
+                    Modifier.sharedElement(
+                        state = rememberSharedContentState(key = "player-shared-cover"),
+                        animatedVisibilityScope = animatedVisibilityScope,
+                    )
+                }
+            } else {
+                Modifier
+            }
+            PlayerArtwork(
+                track = track,
+                size = 48.dp,
+                cornerRadius = 6.dp,
+                darkSurface = true,
+                modifier = sharedModifier.then(
+                    if (onCoverClick != null) Modifier.clickable(onClick = onCoverClick) else Modifier,
+                ),
+            )
         }
-        Column(
+        AnimatedContent(
+            targetState = track,
+            transitionSpec = { textSwapTransform(reduceMotion) },
+            contentKey = { it?.musicId },
             modifier = Modifier.weight(1f),
-            horizontalAlignment = if (compact) Alignment.Start else Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 7.dp),
-        ) {
-            Text(
-                text = track?.title ?: "暂无播放",
-                color = PrimaryInk,
-                fontSize = if (compact) 17.sp else 22.sp,
-                fontWeight = if (compact) FontWeight.SemiBold else FontWeight.Bold,
-                letterSpacing = if (compact) (-0.2).sp else (-0.3).sp,
-                style = SonarBaseTextStyle,
-                textAlign = if (compact) TextAlign.Start else TextAlign.Center,
-                maxLines = if (compact) 1 else 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = track?.artist?.takeIf { it.isNotBlank() } ?: "选择歌曲开始播放",
-                color = SecondaryInk,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Normal,
-                style = SonarBaseTextStyle,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            label = "player-metadata",
+        ) { currentTrack ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = if (compact) Alignment.Start else Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 7.dp),
+            ) {
+                Text(
+                    text = currentTrack?.title ?: "暂无播放",
+                    color = PrimaryInk,
+                    fontSize = if (compact) 17.sp else 22.sp,
+                    fontWeight = if (compact) FontWeight.SemiBold else FontWeight.Bold,
+                    letterSpacing = if (compact) (-0.2).sp else (-0.3).sp,
+                    style = SonarBaseTextStyle,
+                    textAlign = if (compact) TextAlign.Start else TextAlign.Center,
+                    maxLines = if (compact) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = currentTrack?.artist?.takeIf { it.isNotBlank() } ?: "选择歌曲开始播放",
+                    color = SecondaryInk,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal,
+                    style = SonarBaseTextStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         if (compact) Spacer(Modifier.size(0.dp))
     }

@@ -1,5 +1,7 @@
 package cn.bobochang.sonar.ui.player
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -18,6 +20,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import cn.bobochang.sonar.ui.theme.AppMotion
+import cn.bobochang.sonar.ui.theme.LocalReduceMotion
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Delete
@@ -57,7 +68,7 @@ import kotlin.math.roundToInt
 private val PrimaryInk = DarkPalette.ink
 private val SecondaryInk = DarkPalette.secondaryInk
 private val TertiaryInk = DarkPalette.tertiaryInk
-private const val ROW_HEIGHT = 68f
+private val ROW_HEIGHT_DP = 78.5.dp
 
 /** 对应 iOS `QueueFace(presentation: .player)`。 */
 @Composable
@@ -74,8 +85,10 @@ fun QueueFace(
     val currentIndex = state.index
     val upcoming = if (currentIndex >= 0) state.queue.drop(currentIndex + 1) else state.queue
     val current = if (currentIndex in state.queue.indices) state.queue[currentIndex] else null
+    val reduceMotion = LocalReduceMotion.current
+    val rowHeightPx = with(LocalDensity.current) { ROW_HEIGHT_DP.toPx() }.coerceAtLeast(1f)
     var dragPosition by remember { mutableIntStateOf(-1) }
-    var dragTranslation by remember { mutableFloatStateOf(0f) }
+    var dragTranslationPx by remember { mutableFloatStateOf(0f) }
     val listState = rememberLazyListState()
 
     Column(modifier.fillMaxSize().background(Color.Transparent)) {
@@ -122,6 +135,15 @@ fun QueueFace(
             return@Column
         }
 
+        val stableItems = remember(upcoming) {
+            val seen = HashMap<String, Int>()
+            upcoming.map { track ->
+                val occ = seen[track.musicId] ?: 0
+                seen[track.musicId] = occ + 1
+                "${track.musicId}#$occ" to track
+            }
+        }
+
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
             if (current != null) {
                 item(key = "current-context") {
@@ -163,16 +185,16 @@ fun QueueFace(
                     )
                 }
             } else {
-                itemsIndexed(upcoming, key = { _, track -> track.musicId }) { position, track ->
+                itemsIndexed(stableItems, key = { _, pair -> pair.first }) { position, (_, track) ->
                     val destination = if (dragPosition >= 0) {
-                        val raw = dragPosition + (dragTranslation / ROW_HEIGHT).roundToInt()
+                        val raw = dragPosition + (dragTranslationPx / rowHeightPx).roundToInt()
                         raw.coerceIn(0, upcoming.lastIndex)
                     } else position
-                    val offset = when {
+                    val offsetPx = when {
                         dragPosition < 0 -> 0f
-                        position == dragPosition -> dragTranslation
-                        dragPosition < destination && position > dragPosition && position <= destination -> -ROW_HEIGHT
-                        dragPosition > destination && position >= destination && position < dragPosition -> ROW_HEIGHT
+                        position == dragPosition -> dragTranslationPx
+                        dragPosition < destination && position > dragPosition && position <= destination -> -rowHeightPx
+                        dragPosition > destination && position >= destination && position < dragPosition -> rowHeightPx
                         else -> 0f
                     }
                     QueueRow(
@@ -180,16 +202,22 @@ fun QueueFace(
                         artist = track.artist,
                         artworkTrack = track,
                         dragging = dragPosition == position,
-                        offset = offset.dp,
+                        anyDragging = dragPosition >= 0,
+                        offsetPx = offsetPx,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = if (reduceMotion) null else tween(200, easing = AppMotion.smoothOut),
+                            fadeOutSpec = if (reduceMotion) null else tween(180, easing = AppMotion.smoothOut),
+                            placementSpec = null,
+                        ),
                         onClick = { onSelect(currentIndex + 1 + position) },
                         onRemove = { onRemove(currentIndex + 1 + position) },
                         onDragStart = {
                             dragPosition = position
-                            dragTranslation = 0f
+                            dragTranslationPx = 0f
                         },
-                        onDrag = { dragTranslation += it },
+                        onDrag = { dragTranslationPx += it },
                         onDragEnd = {
-                            val destinationPosition = (position + (dragTranslation / ROW_HEIGHT).roundToInt())
+                            val destinationPosition = (position + (dragTranslationPx / rowHeightPx).roundToInt())
                                 .coerceIn(0, upcoming.lastIndex)
                             val sourceQueueIndex = currentIndex + 1 + position
                             val destinationQueueIndex = currentIndex + 1 + destinationPosition
@@ -199,7 +227,7 @@ fun QueueFace(
                                 destinationQueueIndex
                             }
                             dragPosition = -1
-                            dragTranslation = 0f
+                            dragTranslationPx = 0f
                             if (destinationPosition != position) {
                                 onMove(sourceQueueIndex, insertion)
                             }
@@ -304,7 +332,9 @@ private fun QueueRow(
     artist: String,
     artworkTrack: cn.bobochang.sonar.data.model.Track,
     dragging: Boolean,
-    offset: androidx.compose.ui.unit.Dp,
+    anyDragging: Boolean,
+    offsetPx: Float,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onRemove: () -> Unit,
     onDragStart: () -> Unit,
@@ -312,14 +342,34 @@ private fun QueueRow(
     onDragEnd: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
-    Column {
+    val reduceMotion = LocalReduceMotion.current
+    val currentOnDragStart by rememberUpdatedState(onDragStart)
+    val currentOnDrag by rememberUpdatedState(onDrag)
+    val currentOnDragEnd by rememberUpdatedState(onDragEnd)
+    val animatedOffsetPx by animateFloatAsState(
+        targetValue = offsetPx,
+        animationSpec = if (dragging || !anyDragging || reduceMotion) tween(0) else tween(AppMotion.QUEUE_REORDER, easing = AppMotion.smoothOut),
+        label = "queue-row-offset",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (dragging && !reduceMotion) 1.018f else 1f,
+        animationSpec = tween(180, easing = AppMotion.smoothOut),
+        label = "queue-row-scale",
+    )
+    Column(modifier = modifier.zIndex(if (dragging) 2f else 1f)) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(PrimaryInk.copy(alpha = if (dragging) 0.10f else 0f))
-            .padding(horizontal = 16.dp, vertical = 5.dp)
-            .heightIn(min = 68.dp)
-            .then(Modifier.offset(y = offset)),
+            .offset { IntOffset(0, animatedOffsetPx.roundToInt()) }
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .padding(horizontal = if (dragging) 6.dp else 0.dp)
+            .clip(RoundedCornerShape(if (dragging) 12.dp else 0.dp))
+            .background(PrimaryInk.copy(alpha = if (dragging) 0.11f else 0f))
+            .padding(horizontal = if (dragging) 10.dp else 16.dp, vertical = 5.dp)
+            .heightIn(min = 68.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -351,12 +401,12 @@ private fun QueueRow(
                 .size(44.dp)
                 .pointerInput(Unit) {
                     detectDragGestures(
-                        onDragStart = { onDragStart() },
-                        onDragEnd = { onDragEnd() },
-                        onDragCancel = { onDragEnd() },
+                        onDragStart = { currentOnDragStart() },
+                        onDragEnd = { currentOnDragEnd() },
+                        onDragCancel = { currentOnDragEnd() },
                         onDrag = { change, amount ->
                             change.consume()
-                            onDrag(amount.y)
+                            currentOnDrag(amount.y)
                         },
                     )
                 },

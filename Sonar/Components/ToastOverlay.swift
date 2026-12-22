@@ -77,13 +77,23 @@ struct ToastOverlay: View {
                     .padding(.horizontal, 18)
                     .frame(minHeight: 44)
                     .background(scheme.surfaceContainerHigh, in: Capsule())
+                    .overlay {
+                        Capsule()
+                            .strokeBorder(
+                                scheme.isDark ? Color.white.opacity(0.09) : Color.black.opacity(0.08),
+                                lineWidth: 0.75
+                            )
+                    }
                     .shadow(color: .black.opacity(0.18), radius: 12, y: 8)
-                    .transition(.opacity.combined(with: .offset(y: 10)))
+                    .transition(.sonarToast(reduceMotion: reduceMotion))
                     .accessibilityIdentifier("app-toast")
             }
         }
         .animation(
-            AppMotion.emphasized(duration: AppMotion.short, reduceMotion: reduceMotion),
+            AppMotion.smoothOut(
+                duration: toastCenter.message != nil ? AppMotion.toastIn : AppMotion.toastOut,
+                reduceMotion: reduceMotion
+            ),
             value: toastCenter.message
         )
         .allowsHitTesting(false)

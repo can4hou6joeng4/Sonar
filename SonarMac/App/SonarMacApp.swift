@@ -35,6 +35,7 @@ final class MacAppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         item.button?.action = #selector(toggleStatusPanel)
         statusItem = item
         popover.behavior = .transient
+        popover.appearance = NSAppearance(named: .darkAqua)
         popover.delegate = self
         let panelController = NSHostingController(rootView: MacStatusPanel(model: model))
         panelController.sizingOptions = [.preferredContentSize]

@@ -122,6 +122,7 @@ struct DiscoverView: View {
     @Environment(ToastCenter.self) private var toastCenter
     @Environment(\.modelContext) private var modelContext
     @Environment(\.m3Scheme) private var scheme
+    @Environment(\.sonarReduceMotion) private var reduceMotion
     @Environment(\.shellSafeAreaInsets) private var safeAreaInsets
     @Environment(\.trackDetailRefreshCoordinator) private var trackDetailRefreshCoordinator
     @Query(sort: \Playlist.sortIndex) private var libraryPlaylists: [Playlist]
@@ -356,7 +357,13 @@ struct DiscoverView: View {
                     } label: {
                         ZStack {
                             if let featured {
-                                PlayerArtwork(track: featured, size: side, cornerRadius: 6, animatesChanges: true)
+                                PlayerArtwork(
+                                    track: featured,
+                                    size: side,
+                                    cornerRadius: 6,
+                                    animatesChanges: true,
+                                    showsOutline: false
+                                )
                             } else {
                                 lowfreqPlaceholderSleeve(accent: accent)
                             }
@@ -386,18 +393,28 @@ struct DiscoverView: View {
                                 .tracking(-0.7)
                                 .foregroundStyle(ink)
                                 .lineLimit(1)
+                                .id("home-title-\(featured?.musicID ?? "empty")")
+                                .transition(.sonarTextSwap(reduceMotion: reduceMotion))
                             Text(featured?.artist.isEmpty == false ? featured!.artist : "搜索或选择歌曲开始聆听")
                                 .font(.system(size: 15, weight: .regular))
                                 .foregroundStyle(ink.opacity(0.86))
                                 .lineLimit(1)
+                                .id("home-artist-\(featured?.musicID ?? "empty")")
+                                .transition(.sonarTextSwap(reduceMotion: reduceMotion))
                             Text(lowfreqMetaText(for: featured))
                                 .font(.system(size: 10.5, weight: .regular, design: .monospaced))
                                 .tracking(0.4)
                                 .foregroundStyle(mute)
                                 .lineLimit(1)
                                 .padding(.top, 2)
+                                .id("home-meta-\(featured?.musicID ?? "empty")")
+                                .transition(.sonarTextSwap(reduceMotion: reduceMotion))
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .animation(
+                            AppMotion.smoothOut(duration: AppMotion.textSwap, reduceMotion: reduceMotion),
+                            value: featured?.musicID
+                        )
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -576,6 +593,8 @@ struct DiscoverView: View {
             Image(systemName: systemName)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(ink)
+                .offset(x: systemName == "play.fill" ? 1 : 0)
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 .frame(width: 38, height: 38)
                 .background {
                     if let fill {
@@ -587,7 +606,7 @@ struct DiscoverView: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.bounce(scale: 0.95, opacity: 0.88, haptic: false))
         .accessibilityLabel(label)
     }
 

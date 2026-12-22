@@ -4,6 +4,7 @@
 
 package cn.bobochang.sonar.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,8 +50,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import cn.bobochang.sonar.playback.PlayerUiState
+import cn.bobochang.sonar.ui.theme.LocalReduceMotion
 import cn.bobochang.sonar.ui.theme.LocalSonarPalette
 import cn.bobochang.sonar.ui.theme.SonarBaseTextStyle
+import cn.bobochang.sonar.ui.theme.iconSwapTransform
+import cn.bobochang.sonar.ui.theme.textSwapTransform
 import cn.bobochang.sonar.ui.theme.cellHighlight
 import cn.bobochang.sonar.ui.theme.circleIconPress
 import kotlin.math.abs
@@ -129,29 +134,38 @@ fun NcmMiniPlayer(
                     cornerRadius = 8.dp,
                     animatesChanges = true,
                 )
-                Column(
+                val reduceMotion = LocalReduceMotion.current
+                val currentTitle = state.track?.title ?: "暂无播放"
+                val currentSubtitle = subtitle(state)
+                AnimatedContent(
+                    targetState = state.track?.musicId,
+                    transitionSpec = { textSwapTransform(reduceMotion) },
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = state.track?.title ?: "暂无播放",
-                        color = palette.ink,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = (-0.1).sp,
-                        style = SonarBaseTextStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = subtitle(state),
-                        color = palette.secondaryInk,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Normal,
-                        style = SonarBaseTextStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    label = "mini-player-meta",
+                ) { _ ->
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = currentTitle,
+                            color = palette.ink,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = (-0.1).sp,
+                            style = SonarBaseTextStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = currentSubtitle,
+                            color = palette.secondaryInk,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Normal,
+                            style = SonarBaseTextStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -224,30 +238,46 @@ private fun MiniPlayPause(state: PlayerUiState, onClick: () -> Unit) {
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            when {
-                state.isLoading -> CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    color = palette.ink,
-                    strokeWidth = 2.dp,
-                )
-                state.error != null -> Icon(
-                    Icons.Rounded.Refresh,
-                    contentDescription = "重试播放",
-                    tint = palette.ink,
-                    modifier = Modifier.size(28.dp),
-                )
-                state.isPlaying -> Icon(
-                    Icons.Rounded.Pause,
-                    contentDescription = "暂停",
-                    tint = palette.ink,
-                    modifier = Modifier.size(28.dp),
-                )
-                else -> Icon(
-                    Icons.Rounded.PlayArrow,
-                    contentDescription = "播放",
-                    tint = if (state.hasTrack) palette.ink else palette.tertiaryInk,
-                    modifier = Modifier.size(28.dp),
-                )
+            val reduceMotion = LocalReduceMotion.current
+            val iconKind = when {
+                state.isLoading -> 0
+                state.error != null -> 1
+                state.isPlaying -> 2
+                else -> 3
+            }
+            AnimatedContent(
+                targetState = iconKind,
+                transitionSpec = { iconSwapTransform(reduceMotion) },
+                contentAlignment = Alignment.Center,
+                label = "mini-play-pause",
+            ) { kind ->
+                when (kind) {
+                    0 -> CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        color = palette.ink,
+                        strokeWidth = 2.dp,
+                    )
+                    1 -> Icon(
+                        Icons.Rounded.Refresh,
+                        contentDescription = "重试播放",
+                        tint = palette.ink,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    2 -> Icon(
+                        Icons.Rounded.Pause,
+                        contentDescription = "暂停",
+                        tint = palette.ink,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    else -> Icon(
+                        Icons.Rounded.PlayArrow,
+                        contentDescription = "播放",
+                        tint = if (state.hasTrack) palette.ink else palette.tertiaryInk,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .offset(x = 1.dp),
+                    )
+                }
             }
         }
     }

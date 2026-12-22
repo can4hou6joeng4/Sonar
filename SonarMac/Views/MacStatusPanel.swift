@@ -35,7 +35,7 @@ struct MacStatusPanel: View {
 
     @Bindable var model: MacAppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var colorScheme
+    @Namespace private var tabPillNamespace
     @State private var search: SearchViewModel
     @State private var tab: MusicTab?
     @State private var showsSettings = false
@@ -45,13 +45,22 @@ struct MacStatusPanel: View {
     @State private var qualityNotice: String?
     @FocusState private var searchFocused: Bool
 
+    private static let panelCanvas = Color(hex: NCMDesignTokens.Palette.dark.background)
+        ?? Color(red: 0x16 / 255.0, green: 0x16 / 255.0, blue: 0x16 / 255.0)
+    private static let panelCard = Color(hex: NCMDesignTokens.Palette.dark.card)
+        ?? Color(red: 0x0E / 255.0, green: 0x0E / 255.0, blue: 0x0E / 255.0)
+    private static let warmInk = Color(hex: NCMDesignTokens.Palette.dark.ink)
+        ?? Color(red: 0xF1 / 255.0, green: 0xEE / 255.0, blue: 0xE8 / 255.0)
+    private static let mutedInk = Color(hex: NCMDesignTokens.Palette.dark.secondaryInk)
+        ?? Color(red: 0x9A / 255.0, green: 0x96 / 255.0, blue: 0x8F / 255.0)
+
     init(model: MacAppModel) {
         self.model = model
         _search = State(initialValue: SearchViewModel(runtime: model.runtime))
     }
 
     private var playback: PlaybackService { model.playback }
-    private var brandAccent: Color { MacAppModel.brandAccent(for: colorScheme) }
+    private var brandAccent: Color { model.accentColor }
     private var tracks: [Track] {
         switch tab {
         case .favorites: model.libraryTracks
@@ -76,39 +85,67 @@ struct MacStatusPanel: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            HStack {
-                Label {
-                    Text("Sonar")
-                } icon: {
-                    Image(systemName: "waveform")
-                        .foregroundStyle(brandAccent)
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(brandAccent)
+                        .frame(width: 7, height: 7)
+                    Text("SONAR")
+                        .font(.system(size: 13, weight: .bold))
+                        .tracking(-0.2)
+                    Text(playback.state == .playing ? "· ON AIR" : "· STANDBY")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .tracking(0.6)
+                        .foregroundStyle(playback.state == .playing ? brandAccent : Self.mutedInk)
                 }
-                .font(.headline)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Sonar，\(playback.state == .playing ? "正在播放" : "待命")")
                 Spacer()
-                Button { model.showNotch() } label: { Image(systemName: "macbook") }
-                    .help(model.notchEnabled ? "展开灵动岛" : "启用并展开灵动岛")
-                    .accessibilityLabel(model.notchEnabled ? "展开灵动岛" : "启用并展开灵动岛")
+                Button { model.showNotch() } label: {
+                    Image(systemName: "macbook")
+                        .foregroundStyle(Self.mutedInk)
+                }
+                .help(model.notchEnabled ? "展开灵动岛" : "启用并展开灵动岛")
+                .accessibilityLabel(model.notchEnabled ? "展开灵动岛" : "启用并展开灵动岛")
                 Button {
-                    showsSettings.toggle()
-                    if showsSettings { tab = nil; searchFocused = false }
-                } label: { Image(systemName: "slider.horizontal.3") }
-                    .foregroundStyle(showsSettings ? Color.accentColor : Color.primary)
-                    .help(showsSettings ? "关闭设置" : "打开设置")
-                    .accessibilityLabel(showsSettings ? "关闭设置" : "打开设置")
-                Button { NSApp.terminate(nil) } label: { Image(systemName: "power") }
-                    .help("退出 Sonar").accessibilityLabel("退出 Sonar")
+                    withAnimation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.22)) {
+                        showsSettings.toggle()
+                        if showsSettings { tab = nil; searchFocused = false }
+                    }
+                } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .foregroundStyle(showsSettings ? brandAccent : Self.mutedInk)
+                }
+                .help(showsSettings ? "关闭设置" : "打开设置")
+                .accessibilityLabel(showsSettings ? "关闭设置" : "打开设置")
+                Button { NSApp.terminate(nil) } label: {
+                    Image(systemName: "power")
+                        .foregroundStyle(Self.mutedInk)
+                }
+                .help("退出 Sonar").accessibilityLabel("退出 Sonar")
             }.buttonStyle(.plain)
             player
-            if showsSettings || tab != nil { Divider() }
+            browseButtons
+            if showsSettings || tab != nil {
+                Rectangle()
+                    .fill(Color.white.opacity(0.08))
+                    .frame(height: 0.75)
+            }
             if showsSettings {
                 if let presentation = importPresentation {
                     OnlinePlaylistImportView(service: model.onlinePlaylistImporter, library: presentation.library,
                                              artworkService: model.artworkService, onImported: model.reloadLibrary,
+                                             macAccent: brandAccent,
                                              onClose: { importPresentation = nil })
                         .id(presentation.id)
                         .frame(height: 440)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .background(Self.panelCard, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
+                                .allowsHitTesting(false)
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 } else {
                     settings
                     messages
@@ -139,6 +176,21 @@ struct MacStatusPanel: View {
         .padding(16)
         .frame(width: 380)
         .fixedSize(horizontal: false, vertical: true)
+        .background {
+            ZStack {
+                Self.panelCanvas
+                RadialGradient(
+                    colors: [brandAccent.opacity(0.13), .clear],
+                    center: UnitPoint(x: 0.85, y: 0.0),
+                    startRadius: 8,
+                    endRadius: 240
+                )
+            }
+        }
+        .foregroundStyle(Self.warmInk)
+        .tint(brandAccent)
+        .preferredColorScheme(.dark)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.42), value: model.accentHex)
         .onChange(of: tab) { _, _ in
             searchFocused = false
             catalogPath = []
@@ -164,69 +216,121 @@ struct MacStatusPanel: View {
     }
 
     private var browseButtons: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 4) {
             ForEach(MusicTab.allCases, id: \.self) { item in
+                let isSelected = tab == item
                 Button {
-                    showsSettings = false
-                    tab = tab == item ? nil : item
+                    withAnimation(reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) {
+                        showsSettings = false
+                        tab = isSelected ? nil : item
+                    }
                 } label: {
-                    Image(systemName: item.symbol)
-                        .font(.system(size: 11, weight: .medium))
-                        .frame(width: 24, height: 24)
-                        .foregroundStyle(tab == item ? Color.accentColor : Color.primary)
-                        .background(tab == item ? Color.accentColor.opacity(0.15) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: 6))
-                        .contentShape(Rectangle())
+                    HStack(spacing: 5) {
+                        Image(systemName: item.symbol)
+                            .font(.system(size: 11, weight: .medium))
+                        Text(item.title)
+                            .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 26)
+                    .foregroundStyle(isSelected ? brandAccent : Self.mutedInk)
+                    .background {
+                        if isSelected {
+                            Capsule()
+                                .fill(Color.white.opacity(0.10))
+                                .overlay {
+                                    Capsule()
+                                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.75)
+                                }
+                                .matchedGeometryEffect(id: "mac-active-tab", in: tabPillNamespace)
+                        }
+                    }
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .help(tab == item ? "收起\(item.title)" : "显示\(item.title)")
+                .help(isSelected ? "收起\(item.title)" : "显示\(item.title)")
                 .accessibilityLabel(item.title)
-                .accessibilityAddTraits(tab == item ? [.isSelected] : [])
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
             }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .background(.quaternary, in: Capsule())
-        .fixedSize()
+        .padding(3)
+        .background(Self.panelCard, in: Capsule())
+        .overlay {
+            Capsule()
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
+                .allowsHitTesting(false)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("搜索与播放列表")
     }
 
     private var player: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                MacArtworkView(track: playback.queue.current, service: model.artworkService, size: 46, radius: 9)
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack(spacing: 10) {
-                        Text(playback.queue.current?.title ?? "从一首好歌开始")
-                            .fontWeight(.semibold).lineLimit(2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .help(playback.queue.current?.title ?? "从一首好歌开始")
-                        MacPlaybackControls(playback: playback)
-                    }
-                    HStack(spacing: 8) {
-                        Text(playback.queue.current?.artist ?? "搜索歌曲，或打开你的歌单")
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        Spacer(minLength: 0)
-                        if let track = playback.queue.current {
-                            let favorite = model.isFavorite(track)
-                            Button { toggleFavorite(track) } label: {
-                                Image(systemName: favorite ? "heart.fill" : "heart")
-                                    .foregroundStyle(favorite ? brandAccent : Color.secondary)
-                            }.buttonStyle(.plain)
-                                .help(favorite ? "取消收藏当前歌曲" : "收藏当前歌曲")
-                                .accessibilityLabel(favorite ? "取消收藏当前歌曲" : "收藏当前歌曲")
-                                .disabled(model.library == nil || removalFeedback[track.musicID] != nil)
-                        }
-                        browseButtons
-                    }
+            HStack(spacing: 11) {
+                MacArtworkView(track: playback.queue.current, service: model.artworkService, size: 48, radius: 9)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(playback.queue.current?.title ?? "从一首好歌开始")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .id("panel-title-\(playback.queue.current?.musicID ?? "empty")")
+                        .transition(
+                            reduceMotion
+                                ? .identity
+                                : .asymmetric(
+                                    insertion: .opacity.combined(with: .offset(y: 4)),
+                                    removal: .opacity.combined(with: .offset(y: -4))
+                                )
+                        )
+                        .help(playback.queue.current?.title ?? "从一首好歌开始")
+                    Text(playback.queue.current?.artist ?? "搜索歌曲，或打开你的歌单")
+                        .font(.caption).foregroundStyle(Self.mutedInk).lineLimit(1)
+                        .id("panel-artist-\(playback.queue.current?.musicID ?? "empty")")
+                        .transition(
+                            reduceMotion
+                                ? .identity
+                                : .asymmetric(
+                                    insertion: .opacity.combined(with: .offset(y: 4)),
+                                    removal: .opacity.combined(with: .offset(y: -4))
+                                )
+                        )
+                }
+                .animation(
+                    reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.18),
+                    value: playback.queue.current?.musicID
+                )
+                if let track = playback.queue.current {
+                    let favorite = model.isFavorite(track)
+                    Button { toggleFavorite(track) } label: {
+                        Image(systemName: favorite ? "heart.fill" : "heart")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(favorite ? brandAccent : Self.mutedInk)
+                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                        .help(favorite ? "取消收藏当前歌曲" : "收藏当前歌曲")
+                        .accessibilityLabel(favorite ? "取消收藏当前歌曲" : "收藏当前歌曲")
+                        .disabled(model.library == nil || removalFeedback[track.musicID] != nil)
                 }
             }
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
                 Text(macTime(playback.elapsed)).frame(width: 33, alignment: .leading)
-                MacSeekSlider(playback: playback)
+                MacSeekSlider(playback: playback, accentColor: brandAccent)
                 Text(macTime(playback.duration)).frame(width: 33, alignment: .trailing)
-            }.font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+            }.font(.system(size: 10, design: .monospaced)).monospacedDigit().foregroundStyle(Self.mutedInk)
+            HStack {
+                Spacer(minLength: 0)
+                MacPlaybackControls(playback: playback)
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(12)
+        .background(Self.panelCard, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.75)
+                .allowsHitTesting(false)
         }
     }
 
@@ -438,7 +542,7 @@ struct MacStatusPanel: View {
                 Text(playback.queue.current == nil ? "尚未播放" : "暂无歌词")
                     .font(.callout).foregroundStyle(.secondary)
                 Text(playback.queue.current == nil ? "选择一首歌后，这里会显示同步歌词。" : "正在等待这首歌的歌词。")
-                    .font(.caption2).foregroundStyle(.tertiary)
+                    .font(.caption2).foregroundStyle(Self.mutedInk.opacity(0.8))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -446,8 +550,8 @@ struct MacStatusPanel: View {
 
     private func hint(_ title: String, _ detail: String) -> some View {
         VStack(spacing: 4) {
-            Text(title).font(.callout).foregroundStyle(.secondary)
-            Text(detail).font(.caption2).foregroundStyle(.tertiary)
+            Text(title).font(.callout).foregroundStyle(Self.warmInk.opacity(0.86))
+            Text(detail).font(.caption2).foregroundStyle(Self.mutedInk.opacity(0.82))
         }
         .multilineTextAlignment(.center)
         .padding()
@@ -566,14 +670,18 @@ struct MacStatusPanel: View {
                 if tab == .search {
                     hint("没有找到歌曲", "试试其他关键词。")
                 } else {
-                    VStack(spacing: 8) {
+                    VStack(spacing: 10) {
                         Text("歌单里还没有歌曲。")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(Self.mutedInk)
                         Button(action: model.importLocalMusic) {
                             Label("导入本地音乐", systemImage: "folder.badge.plus")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Self.panelCard)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(brandAccent, in: Capsule())
                         }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
+                        .buttonStyle(.plain)
                     }
                     .padding()
                 }
@@ -828,13 +936,12 @@ private struct PanelSongRow: View {
     let wasRemoved: Bool
     let onPlay: () -> Void
     let onToggleFavorite: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
 
     private var isDown: Bool { !track.isPlayable }
     private var unplayable: Bool { isDown || !track.source.isEnabled }
     private var isCurrent: Bool { playback.queue.current?.musicID == track.musicID }
     private var isFavorite: Bool { model.isFavorite(track) }
-    private var brandAccent: Color { MacAppModel.brandAccent(for: colorScheme) }
+    private var brandAccent: Color { model.accentColor }
 
     var body: some View {
         HStack(spacing: 8) {

@@ -50,12 +50,11 @@ struct MacCompactTrackRow: View {
     let model: MacAppModel
     var isCurrent = false
     let action: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
 
     private var isRemoved: Bool { !track.isPlayable }
     private var isDisabledSource: Bool { !track.source.isEnabled }
     private var unplayable: Bool { isRemoved || isDisabledSource }
-    private var brandAccent: Color { MacAppModel.brandAccent(for: colorScheme) }
+    private var brandAccent: Color { model.accentColor }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -241,7 +240,7 @@ private struct MacPanelArtistDetail: View {
     private func empty(_ title: String, description: String) -> some View {
         VStack(spacing: 4) {
             Text(title).font(.callout).foregroundStyle(.secondary)
-            Text(description).font(.caption2).foregroundStyle(.tertiary)
+            Text(description).font(.caption2).foregroundStyle(.secondary.opacity(0.82))
         }
         .frame(maxWidth: .infinity, minHeight: 120)
     }

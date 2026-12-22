@@ -43,9 +43,11 @@ struct PlayerArtwork: View {
     var circular = false
     var cornerRadius: CGFloat = 10
     var animatesChanges = false
+    var showsOutline = true
 
     @Environment(\.artworkService) private var artworkService
     @Environment(\.m3Scheme) private var scheme
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.sonarReduceMotion) private var reduceMotion
     @State private var image: UIImage?
     @State private var displayedTrackID: String?
@@ -67,6 +69,17 @@ struct PlayerArtwork: View {
         }
         .frame(width: size, height: size)
         .clipShape(circular ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)))
+        .overlay {
+            if showsOutline {
+                let strokeColor = colorScheme == .dark ? Color.white.opacity(0.09) : Color.black.opacity(0.08)
+                if circular {
+                    Circle().strokeBorder(strokeColor, lineWidth: 0.75)
+                } else {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .strokeBorder(strokeColor, lineWidth: 0.75)
+                }
+            }
+        }
         .task(id: track?.musicID) {
             guard !Task.isCancelled else { return }
             let request = artworkRequests.begin(trackID: track?.musicID)
@@ -104,5 +117,44 @@ struct ArtworkThumbnail: View {
 
     var body: some View {
         PlayerArtwork(track: track, size: size)
+    }
+}
+
+/// 可随容器自由缩放的共享封面视图，供 `matchedGeometryEffect` 插值尺寸，避免固定尺寸裁切和切换占位闪烁。
+struct SharedCoverArtwork: View {
+    let image: UIImage?
+    let trackID: String?
+    var cornerRadius: CGFloat = 6
+
+    @Environment(\.m3Scheme) private var scheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        Color.clear
+            .overlay {
+                if let image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                        .id(trackID)
+                        .transition(.opacity)
+                } else {
+                    Rectangle()
+                        .fill(scheme.surfaceContainerHighest)
+                        .overlay {
+                            Image(systemName: "music.note")
+                                .font(.system(size: 28, weight: .medium))
+                                .foregroundStyle(scheme.primary)
+                        }
+                }
+            }
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(
+                    Color(hex: "#F1EEE8")?.opacity(0.11) ?? Color.white.opacity(0.11),
+                    lineWidth: 0.75
+                )
+            }
+            .accessibilityHidden(true)
     }
 }

@@ -38,6 +38,8 @@ enum PlayerArtworkTransitionMetrics {
 
 struct AlbumFace: View {
     let expansionProgress: CGFloat
+    var sharedImage: UIImage? = nil
+    var coverNamespace: Namespace.ID? = nil
     let onCoverAction: () -> Void
 
     @Environment(PlaybackService.self) private var playbackService
@@ -48,7 +50,6 @@ struct AlbumFace: View {
             let artworkSize = max(0, min(proxy.size.width - 48, proxy.size.height - 24, 336))
 
             artwork(size: artworkSize)
-            .frame(width: artworkSize, height: artworkSize)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -67,16 +68,13 @@ struct AlbumFace: View {
             progress: expansionProgress,
             reduceMotion: reduceMotion
         )
-        return PlayerArtwork(
-            track: playbackService.queue.current,
-            size: size,
-            cornerRadius: 6,
-            animatesChanges: true
+        return SharedCoverArtwork(
+            image: sharedImage,
+            trackID: playbackService.queue.current?.musicID,
+            cornerRadius: 6
         )
-        .overlay {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .strokeBorder(Color(hex: "#F1EEE8")?.opacity(0.12) ?? .white.opacity(0.12), lineWidth: 0.75)
-        }
+        .modifier(SharedCoverGeometryModifier(namespace: coverNamespace, enabled: !reduceMotion))
+        .frame(width: size, height: size)
         .scaleEffect((paused ? 0.975 : 1) * expansionScale)
         .shadow(
             color: .black.opacity(0.45),
@@ -87,5 +85,18 @@ struct AlbumFace: View {
             AppMotion.standardSpring(reduceMotion: reduceMotion),
             value: playbackService.state
         )
+    }
+}
+
+private struct SharedCoverGeometryModifier: ViewModifier {
+    let namespace: Namespace.ID?
+    let enabled: Bool
+
+    func body(content: Content) -> some View {
+        if let namespace, enabled {
+            content.matchedGeometryEffect(id: "player-shared-cover", in: namespace)
+        } else {
+            content
+        }
     }
 }

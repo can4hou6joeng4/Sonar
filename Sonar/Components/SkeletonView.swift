@@ -1,25 +1,48 @@
 import SwiftUI
 
-/// 加载占位块。用轻微呼吸动画代替转圈，首屏观感更接近正式内容。
+/// 加载占位块。用柔和斜向扫光代替转圈，首屏观感更接近正式内容。
 struct SkeletonBlock: View {
     var width: CGFloat? = nil
     var height: CGFloat = 12
     var cornerRadius: CGFloat = 6
 
     @Environment(\.m3Scheme) private var scheme
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.sonarReduceMotion) private var reduceMotion
-    @State private var dimmed = false
 
     var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let highlight = colorScheme == .dark
+            ? Color.white.opacity(0.09)
+            : Color.black.opacity(0.06)
+
+        shape
             .fill(scheme.surfaceContainerHighest)
+            .overlay {
+                if !reduceMotion {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { context in
+                        let cycle = context.date.timeIntervalSinceReferenceDate
+                            .truncatingRemainder(dividingBy: 1.35) / 1.35
+                        let phase = CGFloat(cycle * 2.0 - 1.0)
+                        GeometryReader { proxy in
+                            let bandWidth = max(proxy.size.width * 0.9, 64)
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0),
+                                    .init(color: highlight, location: 0.48),
+                                    .init(color: .clear, location: 1),
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                            .frame(width: bandWidth)
+                            .offset(x: phase * (proxy.size.width + bandWidth))
+                        }
+                    }
+                    .clipShape(shape)
+                }
+            }
             .frame(width: width, height: height)
-            .opacity(dimmed ? 0.55 : 1)
-            .animation(
-                reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true),
-                value: dimmed
-            )
-            .onAppear { dimmed = true }
             .accessibilityHidden(true)
     }
 }

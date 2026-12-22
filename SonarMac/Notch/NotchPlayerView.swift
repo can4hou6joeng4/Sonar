@@ -68,9 +68,26 @@ struct NotchPlayerView: View {
         .accessibilityLabel("Sonar 刘海播放器")
     }
 
+    private var textSwapTransition: AnyTransition {
+        guard !reduceMotion else { return .identity }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(y: 4)),
+            removal: .opacity.combined(with: .offset(y: -4))
+        )
+    }
+
+    private var smoothTextAnimation: Animation? {
+        reduceMotion ? nil : .timingCurve(0.22, 1, 0.36, 1, duration: 0.18)
+    }
+
     private var compactHeader: some View {
         HStack(spacing: 0) {
-            cover.frame(width: 24, height: 24).clipShape(RoundedRectangle(cornerRadius: 6))
+            cover.frame(width: 24, height: 24)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.75)
+                }
             Spacer(minLength: 8)
             if !controller.geometry.hasNotch {
                 Text(controller.expanded ? "SONAR" : (track?.title ?? "SONAR"))
@@ -94,17 +111,28 @@ struct NotchPlayerView: View {
     private var expandedContent: some View {
         VStack(spacing: 14) {
             HStack(spacing: 14) {
-                cover.frame(width: 62, height: 62).clipShape(RoundedRectangle(cornerRadius: 14))
+                cover.frame(width: 62, height: 62)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.75)
+                    }
                 VStack(alignment: .leading, spacing: 5) {
                     Text(track?.title ?? "让音乐浮在手边")
                         .font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                        .id("notch-title-\(track?.musicID ?? "empty")")
+                        .transition(textSwapTransition)
                     Text(track?.artist ?? "点击状态栏 Sonar 搜索或选择歌曲")
                         .font(.system(size: 12)).foregroundStyle(Self.warmInk.opacity(0.58)).lineLimit(1)
+                        .id("notch-artist-\(track?.musicID ?? "empty")")
+                        .transition(textSwapTransition)
                 }
+                .animation(smoothTextAnimation, value: track?.musicID)
                 Spacer(minLength: 0)
                 Button { controller.togglePinned() } label: {
                     Image(systemName: controller.pinned ? "pin.fill" : "pin")
                         .foregroundStyle(controller.pinned ? accent : Self.warmInk.opacity(0.75))
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 }.help(controller.pinned ? "取消固定，移开指针后收起" : "固定展开")
                     .accessibilityLabel(controller.pinned ? "取消固定播放器" : "固定播放器")
             }
@@ -115,12 +143,13 @@ struct NotchPlayerView: View {
                     Text(time(playback.elapsed))
                     Spacer()
                     Text(time(playback.duration))
-                }.font(.system(size: 10, design: .monospaced)).foregroundStyle(Self.warmInk.opacity(0.48))
+                }.font(.system(size: 10, design: .monospaced)).monospacedDigit().foregroundStyle(Self.warmInk.opacity(0.48))
             }
             HStack(spacing: 28) {
                 Button { if let track { model.toggleFavorite(track) } } label: {
                     Image(systemName: isFavorite ? "heart.fill" : "heart")
                         .foregroundStyle(isFavorite ? accent : Self.warmInk.opacity(0.85))
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 }.help(isFavorite ? "取消收藏当前歌曲" : "收藏到个人歌单")
                     .accessibilityLabel(isFavorite ? "取消收藏当前歌曲" : "收藏当前歌曲")
                     .disabled(track == nil || model.library == nil)
@@ -129,7 +158,12 @@ struct NotchPlayerView: View {
                     .accessibilityLabel("上一首")
                 Button { Task { await playback.togglePlayback() } } label: {
                     if playback.state == .loading { ProgressView().controlSize(.small).frame(width: 24, height: 24) }
-                    else { Image(systemName: playback.playbackRequested ? "pause.fill" : "play.fill").font(.system(size: 24)) }
+                    else {
+                        Image(systemName: playback.playbackRequested ? "pause.fill" : "play.fill")
+                            .font(.system(size: 24))
+                            .offset(x: playback.playbackRequested ? 0 : 1)
+                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                    }
                 }.accessibilityLabel(model.playbackActionTitle).disabled(track == nil)
                 Button { Task { await playback.next() } } label: { Image(systemName: "forward.end.fill") }.disabled(track == nil)
                     .accessibilityLabel("下一首")

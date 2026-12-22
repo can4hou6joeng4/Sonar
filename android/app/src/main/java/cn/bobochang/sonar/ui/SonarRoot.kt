@@ -19,6 +19,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -42,6 +43,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -50,12 +52,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -132,7 +137,7 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
 
-private enum class RootTab { HOME, LIBRARY }
+private enum class RootTab { HOME, LIBRARY, PROFILE }
 
 private sealed interface RootRoute {
     data object Favorites : RootRoute
@@ -149,15 +154,6 @@ private object ShellLayout {
     val chromeSpacing = 8.dp
     val bottomPadding = 6.dp
     val horizontalPadding = 18.dp
-}
-
-private object DrawerMetrics {
-    const val widthRatio = 0.84f
-    val minimumWidth = 280.dp
-    val maximumWidth = 340.dp
-    const val completionRatio = 0.35f
-    const val predictedCompletionRatio = 0.55f
-    val activationWidth = 26.dp
 }
 
 private object PlayerPullMetrics {
@@ -204,10 +200,6 @@ private fun RootContent(container: AppContainer, settings: SonarSettings) {
     var playerTranslation by remember { mutableFloatStateOf(0f) }
     val playerPull = remember { androidx.compose.animation.core.Animatable(0f) }
 
-    var drawerOpen by remember { mutableStateOf(false) }
-    var drawerFraction by remember { mutableFloatStateOf(0f) }
-    var drawerAnimation by remember { mutableStateOf<Job?>(null) }
-
     val activity = remember(context) { context.findActivity() }
     val lightSystemBars = showWelcome || playerOpen || palette.isDark
     LaunchedEffect(lightSystemBars) {
@@ -218,43 +210,12 @@ private fun RootContent(container: AppContainer, settings: SonarSettings) {
         }
     }
 
-    fun closeDrawerImmediate() {
-        drawerAnimation?.cancel()
-        drawerOpen = false
-        drawerFraction = 0f
-    }
-
     fun openSearch() {
-        closeDrawerImmediate()
         searchVisible = true
-    }
-
-    fun animateDrawerTo(target: Float, open: Boolean) {
-        drawerAnimation?.cancel()
-        drawerAnimation = scope.launch {
-            animate(drawerFraction, target, animationSpec = tween(AppMotion.MEDIUM, easing = AppMotion.emphasized)) { value, _ ->
-                drawerFraction = value
-            }
-            drawerFraction = target
-            drawerOpen = open
-        }
-    }
-
-    fun openDrawer() {
-        if (playerOpen || searchVisible) return
-        drawerAnimation?.cancel()
-        drawerOpen = true
-        animateDrawerTo(1f, true)
-    }
-
-    fun closeDrawer() {
-        if (!drawerOpen) return
-        animateDrawerTo(0f, false)
     }
 
     fun openPlayer(surface: PlayerSurface) {
         searchVisible = false
-        closeDrawerImmediate()
         playerSurface = surface
         playerTranslation = 0f
         playerOpen = true
@@ -420,15 +381,12 @@ private fun RootContent(container: AppContainer, settings: SonarSettings) {
     BackHandler(enabled = !showWelcome && !playerOpen && searchVisible) {
         searchVisible = false
     }
-    BackHandler(enabled = !showWelcome && !playerOpen && !searchVisible && drawerOpen) {
-        closeDrawer()
-    }
     BackHandler(
-        enabled = !showWelcome && !playerOpen && !searchVisible && !drawerOpen && routeStack.isNotEmpty(),
+        enabled = !showWelcome && !playerOpen && !searchVisible && routeStack.isNotEmpty(),
     ) { pop() }
     BackHandler(
-        enabled = !showWelcome && !playerOpen && !searchVisible && !drawerOpen &&
-            routeStack.isEmpty() && tab == RootTab.LIBRARY,
+        enabled = !showWelcome && !playerOpen && !searchVisible &&
+            routeStack.isEmpty() && tab != RootTab.HOME,
     ) { tab = RootTab.HOME }
 
     ProvideToast(toast) {
@@ -440,39 +398,16 @@ private fun RootContent(container: AppContainer, settings: SonarSettings) {
             val feedbackPx = with(density) { PlayerPullMetrics.feedbackDistance.toPx() }.coerceAtLeast(1f)
             val upwardLimitPx = with(density) { PlayerPullMetrics.maximumUpwardTravel.toPx() }
 
-            val drawerWidth = minOf(
-                maxOf(maxWidth * DrawerMetrics.widthRatio, DrawerMetrics.minimumWidth),
-                DrawerMetrics.maximumWidth,
-            ).coerceAtMost(maxWidth)
-            val drawerWidthPx = with(density) { drawerWidth.toPx() }
-
+            val route = routeStack.lastOrNull()
             val hasTrack = playerState.hasTrack
+            val showsMiniPlayer = hasTrack && (route != null || tab != RootTab.HOME)
             val chromeHeight = ShellLayout.navigationHeight + ShellLayout.bottomPadding + navBottom +
-                if (hasTrack) ShellLayout.miniPlayerHeight + ShellLayout.chromeSpacing else 0.dp
+                if (showsMiniPlayer) ShellLayout.miniPlayerHeight + ShellLayout.chromeSpacing else 0.dp
             val contentBottom = chromeHeight + 12.dp
 
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .edgeDrawerGesture(
-                        enabled = !showWelcome && !searchVisible && !playerOpen && !drawerOpen,
-                        edgeWidthPx = with(density) { DrawerMetrics.activationWidth.toPx() },
-                        onDragStart = {
-                            drawerAnimation?.cancel()
-                            drawerOpen = true
-                        },
-                        onDrag = { translation ->
-                            drawerFraction = (translation / drawerWidthPx).coerceIn(0f, 1f)
-                        },
-                        onDragEnd = { translation, velocity ->
-                            val predicted = (translation + velocity * 0.12f) / drawerWidthPx
-                            val shouldOpen = translation / drawerWidthPx > DrawerMetrics.completionRatio ||
-                                predicted > DrawerMetrics.predictedCompletionRatio
-                            if (shouldOpen) animateDrawerTo(1f, true) else animateDrawerTo(0f, false)
-                        },
-                    ),
+                modifier = Modifier.fillMaxSize(),
             ) {
-                val route = routeStack.lastOrNull()
                 if (route == null) {
                     when (tab) {
                         RootTab.HOME -> HomeScreen(
@@ -480,11 +415,15 @@ private fun RootContent(container: AppContainer, settings: SonarSettings) {
                             playerState = playerState,
                             bottomPadding = contentBottom,
                             onOpenSearch = ::openSearch,
-                            onOpenSettings = ::openDrawer,
+                            onOpenSettings = {
+                                tab = RootTab.PROFILE
+                                routeStack = emptyList()
+                            },
                             onShowCollection = {
                                 tab = RootTab.LIBRARY
                                 routeStack = emptyList()
                             },
+                            onOpenPlayer = { openPlayer(PlayerSurface.ARTWORK) },
                             onSongAction = { actionTrack = it },
                         )
 
@@ -492,11 +431,29 @@ private fun RootContent(container: AppContainer, settings: SonarSettings) {
                             container = container,
                             playerState = playerState,
                             bottomPadding = contentBottom,
-                            onOpenSettings = ::openDrawer,
+                            onOpenSettings = {
+                                tab = RootTab.PROFILE
+                                routeStack = emptyList()
+                            },
                             onOpenPlaylist = { id -> push(RootRoute.Playlist(id)) },
                             onImportFiles = { importFilesLauncher.launch(arrayOf("audio/*")) },
                             onImportFolder = { importFolderLauncher.launch(null) },
                             onSongAction = { actionTrack = it },
+                        )
+
+                        RootTab.PROFILE -> SettingsDrawer(
+                            container = container,
+                            onClose = { tab = RootTab.HOME },
+                            onExportBackup = { exportBackupLauncher.launch("Sonar-歌单备份.json") },
+                            onImportBackup = {
+                                importBackupLauncher.launch(
+                                    arrayOf("application/json", "text/plain", "application/octet-stream"),
+                                )
+                            },
+                            onImportFiles = { importFilesLauncher.launch(arrayOf("audio/*")) },
+                            onImportFolder = { importFolderLauncher.launch(null) },
+                            embedded = true,
+                            bottomPadding = contentBottom,
                         )
                     }
                 } else {
@@ -550,16 +507,19 @@ private fun RootContent(container: AppContainer, settings: SonarSettings) {
                 }
             }
 
-            // 底部 chrome：mini player + 两个图标 Tab。
+            // 底部 chrome：非首页显示 mini player + 三段滑动胶囊导航（对齐 iOS RootView）。
             if (!showWelcome) {
                 BottomChrome(
                     tab = tab,
+                    showsMiniPlayer = showsMiniPlayer,
                     playerState = playerState,
                     navBottom = navBottom,
                     playerPull = playerPull.value,
                     onSelectTab = { value ->
                         if (tab != value) {
                             tab = value
+                            routeStack = emptyList()
+                        } else if (routeStack.isNotEmpty()) {
                             routeStack = emptyList()
                         }
                     },
@@ -634,52 +594,6 @@ private fun RootContent(container: AppContainer, settings: SonarSettings) {
                 )
             }
 
-            if (drawerOpen || drawerFraction > 0.001f) {
-                Box(Modifier.fillMaxSize()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.Black.copy(alpha = 0.42f * drawerFraction))
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = ::closeDrawer,
-                            ),
-                    )
-                    SettingsDrawer(
-                        container = container,
-                        onClose = ::closeDrawer,
-                        onExportBackup = { exportBackupLauncher.launch("Sonar-歌单备份.json") },
-                        onImportBackup = {
-                            importBackupLauncher.launch(
-                                arrayOf("application/json", "text/plain", "application/octet-stream"),
-                            )
-                        },
-                        onImportFiles = { importFilesLauncher.launch(arrayOf("audio/*")) },
-                        onImportFolder = { importFolderLauncher.launch(null) },
-                        modifier = Modifier
-                            .width(drawerWidth)
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                translationX = (drawerFraction - 1f) * drawerWidthPx
-                            }
-                            .shadow(18.dp)
-                            .drawerPanelDrag(
-                                onDragStart = { drawerAnimation?.cancel() },
-                                onDrag = { translation ->
-                                    drawerFraction = (1f + translation / drawerWidthPx).coerceIn(0f, 1f)
-                                },
-                                onDragEnd = { translation, velocity ->
-                                    val predicted = 1f +
-                                        (translation + velocity * 0.12f) / drawerWidthPx
-                                    val shouldClose = drawerFraction < 0.65f || predicted < 0.45f
-                                    if (shouldClose) animateDrawerTo(0f, false) else animateDrawerTo(1f, true)
-                                },
-                            ),
-                    )
-                }
-            }
-
             if (showWelcome) {
                 WelcomeView(container = container, onComplete = { showWelcome = false })
             }
@@ -688,7 +602,7 @@ private fun RootContent(container: AppContainer, settings: SonarSettings) {
                 controller = toast,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 96.dp + navBottom),
+                    .padding(bottom = chromeHeight + 12.dp),
             )
         }
     }
@@ -799,6 +713,7 @@ private fun RootContent(container: AppContainer, settings: SonarSettings) {
 @Composable
 private fun BottomChrome(
     tab: RootTab,
+    showsMiniPlayer: Boolean,
     playerState: PlayerUiState,
     navBottom: androidx.compose.ui.unit.Dp,
     playerPull: Float,
@@ -811,6 +726,7 @@ private fun BottomChrome(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalSonarPalette.current
+    val reduceMotion = LocalReduceMotion.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -829,7 +745,7 @@ private fun BottomChrome(
         verticalArrangement = Arrangement.spacedBy(ShellLayout.chromeSpacing),
     ) {
         AnimatedVisibility(
-            visible = playerState.hasTrack,
+            visible = showsMiniPlayer,
             enter = slideInVertically(tween(AppMotion.MEDIUM, easing = AppMotion.emphasizedDecelerate)) { it } +
                 fadeIn(tween(AppMotion.MEDIUM)),
             exit = slideOutVertically(tween(AppMotion.MEDIUM)) { it } + fadeOut(tween(AppMotion.SHORT)),
@@ -844,7 +760,13 @@ private fun BottomChrome(
             )
         }
         val capsuleSurface = if (palette.isDark) palette.elevated else palette.card
-        Row(
+        val pillSurface = if (palette.isDark) Color.White.copy(alpha = 0.12f) else palette.elevated
+        val selectedIndex = when (tab) {
+            RootTab.HOME -> 0
+            RootTab.LIBRARY -> 1
+            RootTab.PROFILE -> 2
+        }
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(ShellLayout.navigationHeight)
@@ -853,23 +775,51 @@ private fun BottomChrome(
                 .background(capsuleSurface)
                 .border(0.75.dp, palette.ink.copy(alpha = 0.08f), CircleShape)
                 .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            TabButton(
-                icon = if (tab == RootTab.HOME) Icons.Rounded.MusicNote else Icons.Outlined.MusicNote,
-                label = "首页",
-                selected = tab == RootTab.HOME,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelectTab(RootTab.HOME) },
+            val segmentWidth = maxWidth / 3f
+            val pillOffset by animateDpAsState(
+                targetValue = segmentWidth * selectedIndex,
+                animationSpec = if (reduceMotion) tween(0) else tween(260, easing = AppMotion.smoothOut),
+                label = "nav-pill-offset",
             )
-            TabButton(
-                icon = if (tab == RootTab.LIBRARY) Icons.Rounded.Layers else Icons.Outlined.Layers,
-                label = "资料库",
-                selected = tab == RootTab.LIBRARY,
-                modifier = Modifier.weight(1f),
-                onClick = { onSelectTab(RootTab.LIBRARY) },
+            Box(
+                modifier = Modifier
+                    .offset(x = pillOffset)
+                    .width(segmentWidth)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(pillSurface)
+                    .border(0.75.dp, palette.ink.copy(alpha = 0.10f), CircleShape),
             )
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TabButton(
+                    icon = if (tab == RootTab.HOME) Icons.Rounded.MusicNote else Icons.Outlined.MusicNote,
+                    label = "ON AIR",
+                    mono = true,
+                    selected = tab == RootTab.HOME,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelectTab(RootTab.HOME) },
+                )
+                TabButton(
+                    icon = if (tab == RootTab.LIBRARY) Icons.Rounded.Layers else Icons.Outlined.Layers,
+                    label = "LIBRARY",
+                    mono = true,
+                    selected = tab == RootTab.LIBRARY,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelectTab(RootTab.LIBRARY) },
+                )
+                TabButton(
+                    icon = if (tab == RootTab.PROFILE) Icons.Rounded.Person else Icons.Outlined.Person,
+                    label = "我的",
+                    mono = false,
+                    selected = tab == RootTab.PROFILE,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onSelectTab(RootTab.PROFILE) },
+                )
+            }
         }
     }
 }
@@ -878,13 +828,13 @@ private fun BottomChrome(
 private fun TabButton(
     icon: ImageVector,
     label: String,
+    mono: Boolean,
     selected: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val palette = LocalSonarPalette.current
     val interaction = remember { MutableInteractionSource() }
-    val selectedSurface = if (palette.isDark) palette.card else palette.elevated
     Box(
         modifier = modifier
             .fillMaxHeight()
@@ -895,25 +845,31 @@ private fun TabButton(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .background(if (selected) selectedSurface else Color.Transparent)
-                .then(
-                    if (selected) Modifier.border(0.75.dp, palette.ink.copy(alpha = 0.08f), CircleShape)
-                    else Modifier,
-                )
                 .clickable(interactionSource = interaction, indication = null, onClick = onClick),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (selected) palette.accent else palette.secondaryInk,
-                modifier = Modifier.size(18.dp),
-            )
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(palette.accent),
+                )
+            } else {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = palette.secondaryInk,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
             Text(
                 text = label,
                 color = if (selected) palette.ink else palette.secondaryInk,
-                fontSize = 12.sp,
+                fontSize = 11.sp,
+                fontFamily = if (mono) FontFamily.Monospace else null,
+                letterSpacing = if (mono) 0.6.sp else 0.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 style = SonarBaseTextStyle,
             )
@@ -939,92 +895,6 @@ private fun shareTrack(context: Context, track: Track) {
     }
     runCatching {
         context.startActivity(Intent.createChooser(intent, "分享歌曲").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-}
-
-/** 让抽屉面板本身支持左滑关闭，同时不阻挡设置列表的纵向滚动。 */
-private fun Modifier.drawerPanelDrag(
-    onDragStart: () -> Unit,
-    onDrag: (translation: Float) -> Unit,
-    onDragEnd: (translation: Float, velocity: Float) -> Unit,
-): Modifier = pointerInput(Unit) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        val tracker = VelocityTracker()
-        tracker.addPosition(down.uptimeMillis, down.position)
-        var horizontal = 0f
-        var vertical = 0f
-        var active = false
-        while (true) {
-            val event = awaitPointerEvent()
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            tracker.addPosition(change.uptimeMillis, change.position)
-            if (!change.pressed) break
-            val delta = change.positionChange()
-            horizontal += delta.x
-            vertical += delta.y
-            if (!active) {
-                val slop = viewConfiguration.touchSlop
-                if (abs(horizontal) > slop && abs(horizontal) > abs(vertical)) {
-                    active = true
-                    onDragStart()
-                } else if (abs(vertical) > slop) {
-                    break
-                }
-            }
-            if (active) {
-                change.consume()
-                onDrag(horizontal)
-            }
-        }
-        if (active) {
-            onDragEnd(horizontal, tracker.calculateVelocity().x)
-        }
-    }
-}
-
-/** 从左缘起手的横向拖拽，用于拉出设置抽屉。 */
-private fun Modifier.edgeDrawerGesture(
-    enabled: Boolean,
-    edgeWidthPx: Float,
-    onDragStart: () -> Unit,
-    onDrag: (translation: Float) -> Unit,
-    onDragEnd: (translation: Float, velocity: Float) -> Unit,
-): Modifier = pointerInput(enabled, edgeWidthPx) {
-    if (!enabled) return@pointerInput
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        if (down.position.x > edgeWidthPx) return@awaitEachGesture
-        val tracker = VelocityTracker()
-        tracker.addPosition(down.uptimeMillis, down.position)
-        var horizontal = 0f
-        var vertical = 0f
-        var active = false
-        while (true) {
-            val event = awaitPointerEvent()
-            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-            tracker.addPosition(change.uptimeMillis, change.position)
-            if (!change.pressed) break
-            val delta = change.positionChange()
-            horizontal += delta.x
-            vertical += delta.y
-            if (!active) {
-                val slop = viewConfiguration.touchSlop
-                if (horizontal > slop && horizontal > abs(vertical)) {
-                    active = true
-                    onDragStart()
-                } else if (horizontal < -slop || abs(vertical) > slop) {
-                    break
-                }
-            }
-            if (active) {
-                change.consume()
-                onDrag(horizontal.coerceAtLeast(0f))
-            }
-        }
-        if (active) {
-            onDragEnd(horizontal.coerceAtLeast(0f), tracker.calculateVelocity().x)
-        }
     }
 }
 

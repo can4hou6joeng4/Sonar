@@ -1,7 +1,9 @@
 package cn.bobochang.sonar.ui.player
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -54,8 +56,10 @@ import androidx.compose.ui.unit.sp
 import cn.bobochang.sonar.playback.PlaybackMode
 import cn.bobochang.sonar.playback.PlayerUiState
 import cn.bobochang.sonar.ui.theme.DarkPalette
+import cn.bobochang.sonar.ui.theme.LocalReduceMotion
 import cn.bobochang.sonar.ui.theme.SonarBaseTextStyle
 import cn.bobochang.sonar.ui.theme.bouncePress
+import cn.bobochang.sonar.ui.theme.iconSwapTransform
 import cn.bobochang.sonar.ui.theme.withTnum
 import cn.bobochang.sonar.ui.theme.circleIconPress
 import kotlin.math.roundToInt
@@ -129,13 +133,15 @@ fun TransportBar(
                         modifier = Modifier
                             .size(64.dp)
                             .then(circleIconPress(interaction, 64.dp, haptic = false))
-                            .pointerInput(enabled) {
-                                detectTapGestures {
-                                    if (!enabled) return@detectTapGestures
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = null,
+                                enabled = enabled,
+                                onClick = {
                                     if (state.error != null) onRetry()
                                     else onToggle()
-                                }
-                            },
+                                },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(
@@ -149,32 +155,46 @@ fun TransportBar(
                             contentAlignment = Alignment.Center,
                         ) {
                             val iconTint = if (enabled) OnAccentInk else SecondaryInk
-                            when {
-                                state.isLoading -> CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    color = iconTint,
-                                    strokeWidth = 2.dp,
-                                )
-                                state.error != null -> Icon(
-                                    Icons.Rounded.Refresh,
-                                    contentDescription = "重试播放",
-                                    tint = iconTint,
-                                    modifier = Modifier.size(26.dp),
-                                )
-                                state.isPlaying -> Icon(
-                                    Icons.Rounded.Pause,
-                                    contentDescription = "暂停",
-                                    tint = iconTint,
-                                    modifier = Modifier.size(26.dp),
-                                )
-                                else -> Icon(
-                                    Icons.Rounded.PlayArrow,
-                                    contentDescription = if (hasReachedEnd) "重新播放" else "播放",
-                                    tint = iconTint,
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .offset(x = 1.5.dp),
-                                )
+                            val reduceMotion = LocalReduceMotion.current
+                            val primaryIconKind = when {
+                                state.isLoading -> 0
+                                state.error != null -> 1
+                                state.isPlaying -> 2
+                                else -> 3
+                            }
+                            AnimatedContent(
+                                targetState = primaryIconKind,
+                                transitionSpec = { iconSwapTransform(reduceMotion) },
+                                contentAlignment = Alignment.Center,
+                                label = "transport-play-pause",
+                            ) { kind ->
+                                when (kind) {
+                                    0 -> CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        color = iconTint,
+                                        strokeWidth = 2.dp,
+                                    )
+                                    1 -> Icon(
+                                        Icons.Rounded.Refresh,
+                                        contentDescription = "重试播放",
+                                        tint = iconTint,
+                                        modifier = Modifier.size(26.dp),
+                                    )
+                                    2 -> Icon(
+                                        Icons.Rounded.Pause,
+                                        contentDescription = "暂停",
+                                        tint = iconTint,
+                                        modifier = Modifier.size(26.dp),
+                                    )
+                                    else -> Icon(
+                                        Icons.Rounded.PlayArrow,
+                                        contentDescription = if (hasReachedEnd) "重新播放" else "播放",
+                                        tint = iconTint,
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .offset(x = 1.5.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -263,9 +283,12 @@ private fun androidx.compose.foundation.layout.RowScope.ShuffleButton(
             .weight(1f)
             .heightIn(min = 48.dp)
             .then(bouncePress(interaction, 0.94f, 0.88f, haptic = false))
-            .pointerInput(enabled) {
-                detectTapGestures { if (enabled) onClick() }
-            },
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -294,9 +317,12 @@ private fun androidx.compose.foundation.layout.RowScope.RepeatButton(
             .weight(1f)
             .heightIn(min = 48.dp)
             .then(bouncePress(interaction, 0.94f, 0.88f, haptic = false))
-            .pointerInput(enabled) {
-                detectTapGestures { if (enabled) onClick() }
-            },
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         val icon = when (mode) {
@@ -332,9 +358,12 @@ private fun androidx.compose.foundation.layout.RowScope.TransportIcon(
             .weight(1f)
             .heightIn(min = 52.dp)
             .then(bouncePress(interaction, 0.88f, 0.82f, haptic = false))
-            .pointerInput(enabled) {
-                detectTapGestures { if (enabled) onClick() }
-            },
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Box(
