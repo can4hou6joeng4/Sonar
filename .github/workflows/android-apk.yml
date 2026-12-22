@@ -1,0 +1,166 @@
+name: Android APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "android/**"
+      - ".github/workflows/android-apk.yml"
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "可选：上传 APK 到指定 GitHub Release（例如 v1.0.2）；留空仅生成 Artifact"
+        required: false
+        default: ""
+        type: string
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build & Verify Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Determine release tag and signing mode
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then
+            TARGET_TAG="$REF_NAME"
+          elif [ -n "$INPUT_TAG" ]; then
+            TARGET_TAG="$INPUT_TAG"
+          else
+            TARGET_TAG=""
+          fi
+          echo "target_tag=${TARGET_TAG}" >> "$GITHUB_OUTPUT"
+
+          if [ -n "$TARGET_TAG" ]; then
+            VERSION_LABEL="$TARGET_TAG"
+          else
+            VERSION_LABEL="${REF_NAME//\//-}"
+          fi
+          echo "version_label=${VERSION_LABEL}" >> "$GITHUB_OUTPUT"
+
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > android/release.keystore
+            {
+              printf 'storeFile=release.keystore\n'
+              printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+              printf 'keyAlias=%s\n' "$KEY_ALIAS"
+              printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+            } > android/keystore.properties
+            chmod 600 android/release.keystore android/keystore.properties
+            echo "signing_mode=release" >> "$GITHUB_OUTPUT"
+            echo "Release signing configured via GitHub Secrets."
+          else
+            echo "signing_mode=debug" >> "$GITHUB_OUTPUT"
+            echo "No release signing secrets configured; building installable debug APK."
+          fi
+
+      - name: Run Android unit tests
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest --stacktrace --console=plain
+
+      - name: Build signed release APK
+        if: steps.meta.outputs.signing_mode == 'release'
+        working-directory: android
+        run: ./gradlew :app:assembleRelease --stacktrace --console=plain
+
+      - name: Build installable debug APK
+        if: steps.meta.outputs.signing_mode == 'debug'
+        working-directory: android
+        run: ./gradlew :app:assembleDebug --stacktrace --console=plain
+
+      - name: Stage APK, generate SHA-256, and verify zero credentials
+        id: package
+        env:
+          SIGNING_MODE: ${{ steps.meta.outputs.signing_mode }}
+          VERSION_LABEL: ${{ steps.meta.outputs.version_label }}
+        run: |
+          mkdir -p dist-ci
+          if [ "$SIGNING_MODE" = "release" ]; then
+            SRC_APK="android/app/build/outputs/apk/release/app-release.apk"
+            APK_NAME="Sonar-${VERSION_LABEL}-android.apk"
+          else
+            SRC_APK="android/app/build/outputs/apk/debug/app-debug.apk"
+            APK_NAME="Sonar-${VERSION_LABEL}-android-debug.apk"
+          fi
+
+          test -f "$SRC_APK"
+          cp "$SRC_APK" "dist-ci/${APK_NAME}"
+          (cd dist-ci && sha256sum "${APK_NAME}" > "${APK_NAME}.sha256")
+
+          python3 - "dist-ci/${APK_NAME}" <<'PY'
+          import sys, zipfile
+          apk = sys.argv[1]
+          with zipfile.ZipFile(apk) as zf:
+              leaked = [n for n in zf.namelist() if "build_credentials" in n.lower()]
+              if leaked:
+                  raise SystemExit(f"Found unexpected credential files in public APK: {leaked}")
+              print(f"[APK OK] {apk} verified ({len(zf.namelist())} entries, zero credentials)")
+          PY
+
+          echo "apk_path=dist-ci/${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "sha_path=dist-ci/${APK_NAME}.sha256" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Clean up temporary signing files
+        if: always()
+        run: rm -f android/release.keystore android/keystore.properties
+
+      - name: Upload APK build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.apk_name }}
+          path: |
+            ${{ steps.package.outputs.apk_path }}
+            ${{ steps.package.outputs.sha_path }}
+          retention-days: 14
+
+      - name: Upload APK to GitHub Release
+        if: steps.meta.outputs.target_tag != '' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_TAG: ${{ steps.meta.outputs.target_tag }}
+          APK_PATH: ${{ steps.package.outputs.apk_path }}
+          SHA_PATH: ${{ steps.package.outputs.sha_path }}
+        run: |
+          if gh release view "$TARGET_TAG" >/dev/null 2>&1; then
+            gh release upload "$TARGET_TAG" "$APK_PATH" "$SHA_PATH" --clobber
+          else
+            echo "Release ${TARGET_TAG} does not exist yet; skipping release upload (artifact still available)."
+          fi
