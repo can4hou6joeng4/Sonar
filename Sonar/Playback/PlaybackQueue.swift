@@ -31,9 +31,23 @@ public struct PlaybackQueue: Sendable, Equatable {
     private var forwardHistory: [UUID] = []
     private var playedMusicIDs: Set<String> = []
     private var isShuffled = false
+    #if os(iOS)
+    private struct Pick: Equatable, Sendable {
+        let id: UUID
+        var manual = false
+    }
+
+    private var plan: [Pick] = []
+    private var recentIDs: [String] = []
+    private(set) var shuffleMemory = ShuffleMemory()
+    private var availableIDs: Set<String>?
+    private(set) var shufflePreviewCount = 0
+    private(set) var playRevision = 0
+    #else
     // Reserve the next cycle before it is needed, so peeking never draws a
     // different random song from the one advance will actually consume.
     private var nextShuffleCycle: [Entry]?
+    #endif
     private let randomIndex: @Sendable (Range<Int>) -> Int
 
     public init(
@@ -49,14 +63,20 @@ public struct PlaybackQueue: Sendable, Equatable {
     }
 
     public static func == (lhs: PlaybackQueue, rhs: PlaybackQueue) -> Bool {
-        lhs.canonicalEntries == rhs.canonicalEntries
+        #if os(iOS)
+        guard lhs.plan == rhs.plan, lhs.recentIDs == rhs.recentIDs,
+              lhs.shuffleMemory == rhs.shuffleMemory, lhs.availableIDs == rhs.availableIDs,
+              lhs.playRevision == rhs.playRevision else { return false }
+        #else
+        guard lhs.nextShuffleCycle == rhs.nextShuffleCycle else { return false }
+        #endif
+        return lhs.canonicalEntries == rhs.canonicalEntries
             && lhs.effectiveEntries == rhs.effectiveEntries
             && lhs.currentEntryID == rhs.currentEntryID
             && lhs.history == rhs.history
             && lhs.forwardHistory == rhs.forwardHistory
             && lhs.playedMusicIDs == rhs.playedMusicIDs
             && lhs.isShuffled == rhs.isShuffled
-            && lhs.nextShuffleCycle == rhs.nextShuffleCycle
     }
 
     public var tracks: [Track] { effectiveEntries.map(\.track) }
@@ -86,10 +106,14 @@ public struct PlaybackQueue: Sendable, Equatable {
             }
         }
         if isShuffled {
+            #if os(iOS)
+            return plan.first.flatMap { pick in effectiveEntries.first { $0.id == pick.id }?.track }
+            #else
             if let nextID = nextUnplayedID(after: currentIndex) {
                 return effectiveEntries.first(where: { $0.id == nextID })?.track
             }
             return nextShuffleCycle?.dropFirst().first?.track
+            #endif
         }
         let nextIndex = currentIndex + 1
         if effectiveEntries.indices.contains(nextIndex) {
@@ -103,6 +127,13 @@ public struct PlaybackQueue: Sendable, Equatable {
     /// 用队列副本预测后续歌曲，不改变真实播放进度或历史。
     public func upcoming(limit: Int, wrapping: Bool = false) -> [Track] {
         guard limit > 0, let current else { return [] }
+        #if os(iOS)
+        if isShuffled {
+            return plan.prefix(limit).compactMap { pick in
+                effectiveEntries.first { $0.id == pick.id }?.track
+            }
+        }
+        #endif
         var probe = self
         var result: [Track] = []
         var seen: Set<String> = [current.musicID]
@@ -136,8 +167,14 @@ public struct PlaybackQueue: Sendable, Equatable {
            let current = entries.first(where: { $0.id == currentEntryID }) {
             playedMusicIDs.insert(current.track.musicID)
         }
+        #if os(iOS)
+        effectiveEntries = entries
+        plan.removeAll()
+        noteSelection()
+        #else
         effectiveEntries = isShuffled ? shuffledCycle(anchoredAt: currentEntryID) : entries
-        refreshNextShuffleCycle()
+        #endif
+        refreshShufflePlan()
     }
 
     public mutating func setShuffled(_ shuffled: Bool) {
@@ -147,10 +184,17 @@ public struct PlaybackQueue: Sendable, Equatable {
            let current = canonicalEntries.first(where: { $0.id == currentEntryID }) {
             playedMusicIDs.insert(current.track.musicID)
         }
+        #if os(iOS)
+        plan.removeAll()
+        if !shuffled { availableIDs = nil }
+        effectiveEntries = canonicalEntries
+        if let current, recentIDs.last != current.musicID { remember(current.musicID) }
+        #else
         effectiveEntries = shuffled ? shuffledCycle(anchoredAt: currentEntryID) : canonicalEntries
+        #endif
         forwardHistory.removeAll()
         pruneNavigationState()
-        refreshNextShuffleCycle()
+        refreshShufflePlan()
     }
 
     public mutating func move(fromOffsets: IndexSet, toOffset: Int) {
@@ -162,8 +206,15 @@ public struct PlaybackQueue: Sendable, Equatable {
         let destination = min(max(toOffset - removedBeforeDestination, 0), effectiveEntries.count)
         effectiveEntries.insert(contentsOf: moving, at: destination)
         if !isShuffled { canonicalEntries = effectiveEntries }
+        #if os(iOS)
+        if isShuffled, let currentIndex {
+            let end = max(destination + moving.count, (validOffsets.last ?? 0) + 1)
+            let prefix = effectiveEntries.prefix(end).dropFirst(currentIndex + 1)
+            plan = prefix.map { Pick(id: $0.id, manual: true) } + plan.dropFirst(prefix.count)
+        }
+        #endif
         forwardHistory.removeAll()
-        refreshNextShuffleCycle()
+        refreshShufflePlan()
     }
 
     public mutating func insert(_ track: Track, at index: Int) {
@@ -181,12 +232,14 @@ public struct PlaybackQueue: Sendable, Equatable {
         for index in effectiveEntries.indices where effectiveEntries[index].track.musicID == track.musicID {
             effectiveEntries[index].track = track
         }
+        #if !os(iOS)
         if var planned = nextShuffleCycle {
             for index in planned.indices where planned[index].track.musicID == track.musicID {
                 planned[index].track = track
             }
             nextShuffleCycle = planned
         }
+        #endif
     }
 
     private mutating func insert(
@@ -197,6 +250,13 @@ public struct PlaybackQueue: Sendable, Equatable {
         let entry = Entry(track: track)
         let destination = min(max(index, 0), effectiveEntries.count)
         if isShuffled {
+            #if os(iOS)
+            let offset = destination - (currentIndex ?? -1) - 1
+            if offset >= 0 {
+                let position = clearingForwardHistory ? min(offset, plan.count) : plan.count
+                plan.insert(Pick(id: entry.id, manual: true), at: position)
+            }
+            #endif
             effectiveEntries.insert(entry, at: destination)
             let canonicalDestination = canonicalInsertionIndex(forEffectiveIndex: destination)
             canonicalEntries.insert(entry, at: canonicalDestination)
@@ -205,7 +265,7 @@ public struct PlaybackQueue: Sendable, Equatable {
             effectiveEntries = canonicalEntries
         }
         if clearingForwardHistory { forwardHistory.removeAll() }
-        refreshNextShuffleCycle()
+        refreshShufflePlan()
     }
 
     @discardableResult
@@ -218,10 +278,14 @@ public struct PlaybackQueue: Sendable, Equatable {
             currentEntryID = effectiveEntries.isEmpty
                 ? nil
                 : effectiveEntries[min(index, effectiveEntries.count - 1)].id
+            #if os(iOS)
+            if currentEntryID == plan.first?.id, !plan.isEmpty { plan.removeFirst() }
+            noteSelection()
+            #endif
         }
         forwardHistory.removeAll()
         pruneNavigationState()
-        refreshNextShuffleCycle()
+        refreshShufflePlan()
         return removed.track
     }
 
@@ -233,7 +297,7 @@ public struct PlaybackQueue: Sendable, Equatable {
         canonicalEntries.removeAll { removedIDs.contains($0.id) }
         forwardHistory.removeAll()
         pruneNavigationState()
-        refreshNextShuffleCycle()
+        refreshShufflePlan()
     }
 
     public mutating func select(index: Int) {
@@ -252,8 +316,12 @@ public struct PlaybackQueue: Sendable, Equatable {
 
         let targetID: UUID?
         if isShuffled {
+            #if os(iOS)
+            targetID = plan.first?.id
+            #else
             targetID = nextUnplayedID(after: currentIndex)
                 ?? startNextShuffleCycle(from: currentEntryID)
+            #endif
         } else if effectiveEntries.indices.contains(currentIndex + 1) {
             targetID = effectiveEntries[currentIndex + 1].id
         } else if wrapping {
@@ -272,9 +340,20 @@ public struct PlaybackQueue: Sendable, Equatable {
         guard let currentEntryID, let currentIndex else { return nil }
 
         if let previousID = popLastValid(from: &history) {
+            #if os(iOS)
+            if isShuffled {
+                plan.insert(Pick(id: currentEntryID, manual: true), at: 0)
+            } else {
+                forwardHistory.append(currentEntryID)
+            }
+            #else
             forwardHistory.append(currentEntryID)
+            #endif
             self.currentEntryID = previousID
-            refreshNextShuffleCycle()
+            #if os(iOS)
+            noteSelection()
+            #endif
+            refreshShufflePlan()
             return current
         }
 
@@ -285,7 +364,10 @@ public struct PlaybackQueue: Sendable, Equatable {
         guard targetID != currentEntryID else { return current }
         forwardHistory.append(currentEntryID)
         self.currentEntryID = targetID
-        refreshNextShuffleCycle()
+        #if os(iOS)
+        noteSelection()
+        #endif
+        refreshShufflePlan()
         return current
     }
 
@@ -298,10 +380,92 @@ public struct PlaybackQueue: Sendable, Equatable {
         if let target = effectiveEntries.first(where: { $0.id == targetID }) {
             playedMusicIDs.insert(target.track.musicID)
         }
+        #if os(iOS)
+        if isShuffled, let index = plan.firstIndex(where: { $0.id == targetID }) {
+            plan.removeFirst(index + 1)
+        }
+        noteSelection()
+        #endif
         if clearForward { forwardHistory.removeAll() }
-        refreshNextShuffleCycle()
+        refreshShufflePlan()
     }
 
+    #if os(iOS)
+    mutating func restoreShuffleMemory(_ memory: ShuffleMemory) {
+        shuffleMemory = memory
+        recentIDs = memory.recent
+    }
+
+    mutating func recordPlaybackStart() {
+        guard let current else { return }
+        shuffleMemory.record(current.musicID)
+    }
+
+    private mutating func remember(_ id: String) {
+        recentIDs.append(id)
+        if recentIDs.count > 100 { recentIDs.removeFirst() }
+    }
+
+    private mutating func noteSelection() {
+        playRevision &+= 1
+        if let current, current.musicID != recentIDs.last { remember(current.musicID) }
+    }
+
+    func shuffleStart(in candidates: [Track]) -> Int {
+        let planner = ShufflePlanner(candidates, recent: recentIDs, memory: shuffleMemory)
+        return planner.draw(using: randomIndex) ?? 0
+    }
+
+    mutating func setShuffleAvailability(_ ids: Set<String>?) {
+        guard availableIDs != ids else { return }
+        availableIDs = ids
+        refreshShufflePlan()
+    }
+
+    /// Keep ten predictions, including returns to a song after its cooldown.
+    /// Manual picks and forward navigation take precedence over automatic choices.
+    private mutating func refreshShufflePlan() {
+        shufflePreviewCount = 0
+        guard isShuffled, let currentEntryID,
+              let anchor = canonicalEntries.first(where: { $0.id == currentEntryID }) else {
+            plan.removeAll()
+            return
+        }
+        let pool = canonicalEntries.filter {
+            $0.track.source == .local || availableIDs?.contains($0.track.musicID) != false
+        }
+        var planner = ShufflePlanner(pool.map(\.track), recent: recentIDs, memory: shuffleMemory)
+        let entries = Dictionary(uniqueKeysWithValues: canonicalEntries.map { ($0.id, $0) })
+        var next: [Pick] = []
+        for pick in plan {
+            guard let song = entries[pick.id]?.track else { continue }
+            if !pick.manual {
+                guard song.source == .local || availableIDs?.contains(song.musicID) != false,
+                      planner.allows(song.musicID) else { continue }
+            }
+            next.append(pick)
+            planner.include(song.musicID)
+        }
+        while next.count < 10, let index = planner.draw(using: randomIndex) {
+            let entry = pool[index]
+            next.append(Pick(id: entry.id))
+            planner.include(entry.track.musicID)
+        }
+        plan = next
+
+        // Keep one editable row per entry. The rest of the library remains available
+        // for future draws and for restoring the original order on exit.
+        var seen: Set<UUID> = [anchor.id]
+        var ordered = [anchor]
+        for pick in plan {
+            guard seen.insert(pick.id).inserted, let entry = entries[pick.id] else { break }
+            ordered.append(entry)
+        }
+        shufflePreviewCount = ordered.count - 1
+        ordered += canonicalEntries.filter { !seen.contains($0.id) }
+        effectiveEntries = ordered
+    }
+    #else
     private func nextUnplayedID(after currentIndex: Int) -> UUID? {
         guard !effectiveEntries.isEmpty else { return nil }
         for offset in 1...effectiveEntries.count {
@@ -326,7 +490,7 @@ public struct PlaybackQueue: Sendable, Equatable {
         return effectiveEntries.dropFirst().first?.id
     }
 
-    private mutating func refreshNextShuffleCycle() {
+    private mutating func refreshShufflePlan() {
         nextShuffleCycle = nil
         guard isShuffled, effectiveEntries.count > 1,
               let currentEntryID, let currentIndex,
@@ -368,6 +532,8 @@ public struct PlaybackQueue: Sendable, Equatable {
         }
         return result
     }
+
+    #endif
 
     private func canonicalInsertionIndex(forEffectiveIndex index: Int) -> Int {
         if index > 0 {

@@ -514,9 +514,11 @@ struct DiscoverView: View {
                         .buttonStyle(.plain)
                     } else {
                         VStack(spacing: 0) {
-                            ForEach(upNext.prefix(3), id: \.musicID) { item in
+                            ForEach(Array(upNext.prefix(3).enumerated()), id: \.offset) { position, item in
                                 Button {
-                                    if let idx = tracks.firstIndex(where: { $0.musicID == item.musicID }) {
+                                    if playbackService.queue.shuffleEnabled, playbackService.queue.current != nil {
+                                        Task { await playbackService.selectQueueItem(at: position + 1) }
+                                    } else if let idx = tracks.firstIndex(where: { $0.musicID == item.musicID }) {
                                         Task { await playbackService.replaceQueue(tracks, startingAt: idx, activePlaylistID: playlist?.id) }
                                     }
                                 } label: {
@@ -653,6 +655,10 @@ struct DiscoverView: View {
     }
 
     private func lowfreqUpNextTracks(tracks: [Track], current: Track?) -> [Track] {
+        let queue = playbackService.queue
+        if queue.shuffleEnabled, queue.current != nil {
+            return queue.upcoming(limit: min(3, queue.shufflePreviewCount))
+        }
         guard !tracks.isEmpty else { return [] }
         guard let current, let idx = tracks.firstIndex(where: { $0.musicID == current.musicID }) else {
             return Array(tracks.prefix(3))

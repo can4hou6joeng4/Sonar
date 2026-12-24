@@ -190,6 +190,9 @@ public final class PlaybackService {
     private var bufferingTimeoutTask: Task<Void, Never>?
     private var endingItem: AVPlayerItem?
     private let randomIndex: @Sendable (Range<Int>) -> Int
+    #if os(iOS)
+    private var recordedPlayRevision: Int?
+    #endif
     private var timeObserver: Any?
     private var timeControlObservation: NSKeyValueObservation?
     private var itemStatusObservation: NSKeyValueObservation?
@@ -336,6 +339,15 @@ public final class PlaybackService {
         }
         let storedRate = defaults.double(forKey: Self.playbackRateKey)
         playbackRate = storedRate > 0 ? Float(min(max(storedRate, 0.5), 2.0)) : 1.0
+        #if os(iOS)
+        if let data = defaults.data(forKey: ShuffleMemory.defaultsKey) {
+            do {
+                queue.restoreShuffleMemory(try JSONDecoder().decode(ShuffleMemory.self, from: data))
+            } catch {
+                logger.error("shuffle_history_decode_failed")
+            }
+        }
+        #endif
         queue.setShuffled(restoredMode == .shuffle)
         installTimeObserver()
         installTimeControlObserver()
@@ -387,6 +399,24 @@ public final class PlaybackService {
         discardUpcoming()
         shouldResumeAfterInterruption = false
 
+        #if os(iOS)
+        let revision = intentRevision
+        let available = await shuffleAvailability(for: tracks)
+        guard revision == intentRevision, !Task.isCancelled else { return }
+        queue.setShuffleAvailability(available)
+        let startIndex: Int
+        if let index {
+            startIndex = index
+        } else if playbackMode == .shuffle, tracks.count > 1 {
+            let local = tracks.indices.filter {
+                tracks[$0].source == .local || available?.contains(tracks[$0].musicID) != false
+            }
+            let candidates = local.isEmpty ? Array(tracks.indices) : local
+            startIndex = candidates[queue.shuffleStart(in: candidates.map { tracks[$0] })]
+        } else {
+            startIndex = 0
+        }
+        #else
         let startIndex: Int
         if let index {
             startIndex = index
@@ -396,7 +426,7 @@ public final class PlaybackService {
         } else {
             startIndex = 0
         }
-
+        #endif
         queue.replace(
             with: tracks,
             startingAt: startIndex,
@@ -415,6 +445,10 @@ public final class PlaybackService {
         let tracks = selection.tracks
         let index = selection.index
         consecutiveAutoplayFailures = 0
+        #if os(iOS)
+        setPlaybackMode(.shuffle)
+        await replaceQueue(tracks, startingAt: index, activePlaylistID: activePlaylistID)
+        #else
         let sameQueue = queue.hasSameTracks(as: tracks)
         setPlaybackMode(.shuffle)
 
@@ -456,6 +490,7 @@ public final class PlaybackService {
             activePlaylistID: activePlaylistID,
             preservingPlayedMusicIDs: preservedPlayedMusicIDs
         )
+        #endif
         return true
     }
 
@@ -578,6 +613,7 @@ public final class PlaybackService {
         logger.info("mode_changed mode=\(mode.rawValue, privacy: .public)")
         #if os(iOS)
         updateWidgetSnapshot(for: queue.current)
+        if mode == .shuffle, requiresLocalPlayback, queue.current != nil { refreshLocalShufflePool() }
         #endif
         prefetchUpcomingTrackIfNeeded()
     }
@@ -706,6 +742,19 @@ public final class PlaybackService {
             await skipUncachedTracks(wrapping: false)
             await loadCurrent(autoplay: true)
         case .sequence, .shuffle:
+            #if os(iOS)
+            if playbackMode == .shuffle, requiresLocalPlayback {
+                let revision = intentRevision
+                let available = await shuffleAvailability(for: queue.tracks)
+                guard revision == intentRevision, playbackMode == .shuffle else { return }
+                queue.setShuffleAvailability(available)
+                if queue.peekNext() == nil, let song = queue.current,
+                   song.source == .local || available?.contains(song.musicID) == true {
+                    await restartCurrent()
+                    return
+                }
+            }
+            #endif
             guard queue.tracks.count > 1 else {
                 await restartCurrent()
                 return
@@ -748,6 +797,23 @@ public final class PlaybackService {
     }
     private var requiresLocalPlayback: Bool { cellularOnlyCached && !unmeteredNetworkAvailable }
 
+    #if os(iOS)
+    // Never delay stopping the network player while the cache index is queried.
+    private func refreshLocalShufflePool() {
+        Task { [weak self] in
+            guard let self, playbackMode == .shuffle, requiresLocalPlayback else { return }
+            let revision = queue.playRevision
+            let available = await shuffleAvailability(for: queue.tracks)
+            guard revision == queue.playRevision, playbackMode == .shuffle, requiresLocalPlayback else { return }
+            queue.setShuffleAvailability(available)
+        }
+    }
+
+    private func shuffleAvailability(for tracks: [Track]) async -> Set<String>? {
+        guard playbackMode == .shuffle, requiresLocalPlayback, let audioCache else { return nil }
+        return await audioCache.cachedMusicIDs(for: tracks)
+    }
+    #else
     /// 蜂窝「仅播放已缓存」时，从候选起点中挑出可离线播放的歌曲；全都不可用时保留原候选。
     private func offlinePlayableIndices(in tracks: [Track], among indices: [Int]) async -> [Int] {
         guard requiresLocalPlayback, let audioCache, !indices.isEmpty else { return indices }
@@ -759,6 +825,7 @@ public final class PlaybackService {
         }
         return playable.isEmpty ? indices : playable
     }
+    #endif
 
     /// 自动切歌时跳过未缓存歌曲，避免随机循环里频繁停在无法播放的曲目上。
     /// 最多检查一整圈；找不到可离线播放的歌曲时保持当前位置，交由常规拦截提示处理。
@@ -880,6 +947,12 @@ public final class PlaybackService {
         if let audioCache {
             Task { await audioCache.handleNetworkChange(isExpensive: !unmeteredNetworkAvailable) }
         }
+        #if os(iOS)
+        if playbackMode == .shuffle {
+            if requiresLocalPlayback { refreshLocalShufflePool() }
+            else { queue.setShuffleAvailability(nil) }
+        }
+        #endif
         guard requiresLocalPlayback else {
             scheduleCacheDownloads()
             return
@@ -1822,6 +1895,17 @@ public final class PlaybackService {
             consecutiveAutoplayFailures = 0
             endTransitionBackgroundTask()
             state = .playing
+            #if os(iOS)
+            if recordedPlayRevision != queue.playRevision, item === measuredItem {
+                recordedPlayRevision = queue.playRevision
+                queue.recordPlaybackStart()
+                do {
+                    defaults.set(try JSONEncoder().encode(queue.shuffleMemory), forKey: ShuffleMemory.defaultsKey)
+                } catch {
+                    logger.error("shuffle_history_encode_failed")
+                }
+            }
+            #endif
             if player.rate != playbackRate { player.rate = playbackRate }
         } else if player.timeControlStatus == .waitingToPlayAtSpecifiedRate {
             state = .loading

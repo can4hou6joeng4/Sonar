@@ -135,14 +135,17 @@ struct QueueFace: View {
     @State private var drag: DragState?
 
     private var projection: QueueProjection {
-        QueueProjection(
-            tracks: playbackService.queue.tracks,
-            currentIndex: playbackService.queue.currentIndex,
-            entryIDs: playbackService.queue.entryIDs
+        let queue = playbackService.queue
+        let count = queue.shuffleEnabled ? queue.shufflePreviewCount + 1 : queue.tracks.count
+        return QueueProjection(
+            tracks: Array(queue.tracks.prefix(count)),
+            currentIndex: queue.currentIndex,
+            entryIDs: Array(queue.entryIDs.prefix(count))
         )
     }
 
     private var hasClearableUpcoming: Bool {
+        if playbackService.queue.shuffleEnabled { return playbackService.queue.shufflePreviewCount > 0 }
         guard let currentIndex = playbackService.queue.currentIndex else { return false }
         return currentIndex < playbackService.queue.tracks.count - 1
     }
